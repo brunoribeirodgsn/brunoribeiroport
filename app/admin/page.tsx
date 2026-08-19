@@ -1,5 +1,5 @@
 import { count, eq } from "drizzle-orm";
-import { getDb } from "../../db";
+import { ensureDbSchema, getDb } from "../../db";
 import { messages, pageViews } from "../../db/schema";
 import { getPortfolioContent } from "../../lib/content";
 import { requireAdminUser } from "../chatgpt-auth";
@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 async function dashboardStats() {
   try {
+    await ensureDbSchema();
     const db = getDb();
     const [[views], [allMessages], [newMessages]] = await Promise.all([
       db.select({ value: count() }).from(pageViews), db.select({ value: count() }).from(messages), db.select({ value: count() }).from(messages).where(eq(messages.status, "new")),

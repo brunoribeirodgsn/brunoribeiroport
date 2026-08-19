@@ -1,19 +1,52 @@
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "drizzle-orm/neon-http";
+import { sql } from "drizzle-orm";
 import * as schema from "./schema";
 
-type SitesEnv = { DB?: D1Database };
+function createDb() {
+  const connectionString = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
+  if (!connectionString) {
+    throw new Error("Set DATABASE_URL or POSTGRES_URL in Vercel Environment Variables.");
+  }
+  return drizzle(connectionString, { schema });
+}
 
-function runtimeEnv(): SitesEnv {
-  return (globalThis as typeof globalThis & { __SITES_ENV__?: SitesEnv }).__SITES_ENV__ ?? {};
+let db: ReturnType<typeof createDb> | undefined;
+let schemaReady: Promise<void> | undefined;
+
+export async function ensureDbSchema() {
+  const database = getDb();
+  schemaReady ??= (async () => {
+    await database.execute(sql`
+      CREATE TABLE IF NOT EXISTS portfolio_state (
+        id integer PRIMARY KEY,
+        content text NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await database.execute(sql`
+      CREATE TABLE IF NOT EXISTS messages (
+        id serial PRIMARY KEY,
+        name text NOT NULL,
+        email text NOT NULL,
+        service text NOT NULL DEFAULT '',
+        message text NOT NULL,
+        status text NOT NULL DEFAULT 'new',
+        created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await database.execute(sql`
+      CREATE TABLE IF NOT EXISTS page_views (
+        id serial PRIMARY KEY,
+        path text NOT NULL DEFAULT '/',
+        created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+  })();
+
+  return schemaReady;
 }
 
 export function getDb() {
-  const env = runtimeEnv();
-  if (!env.DB) {
-    throw new Error(
-      "Cloudflare D1 binding `DB` is unavailable. Set the `d1` field in .openai/hosting.json to `DB` or let your control plane inject the real binding values before using the database."
-    );
-  }
-
-  return drizzle(env.DB, { schema });
+  db ??= createDb();
+  return db;
 }

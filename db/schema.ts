@@ -1,22 +1,22 @@
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 
-export const portfolioState = sqliteTable("portfolio_state", {
+export const portfolioState = pgTable("portfolio_state", {
   id: integer("id").primaryKey(),
   content: text("content").notNull(),
-  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at", { mode: "string", withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-export const messages = sqliteTable("messages", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const messages = pgTable("messages", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(), email: text("email").notNull(),
   service: text("service").notNull().default(""), message: text("message").notNull(),
   status: text("status").notNull().default("new"),
-  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  createdAt: timestamp("created_at", { mode: "string", withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-export const pageViews = sqliteTable("page_views", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const pageViews = pgTable("page_views", {
+  id: serial("id").primaryKey(),
   path: text("path").notNull().default("/"),
-  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  createdAt: timestamp("created_at", { mode: "string", withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
 });

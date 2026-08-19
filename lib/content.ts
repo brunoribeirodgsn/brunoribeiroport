@@ -1,4 +1,4 @@
-import { getDb } from "../db";
+import { ensureDbSchema, getDb } from "../db";
 import { portfolioState } from "../db/schema";
 
 export type Service = { id: string; title: string; description: string; icon: string };
@@ -89,7 +89,8 @@ export const defaultContent: PortfolioContent = {
 
 export async function getPortfolioContent(): Promise<PortfolioContent> {
   try {
-    const row = await getDb().select().from(portfolioState).limit(1).get();
+    await ensureDbSchema();
+    const [row] = await getDb().select().from(portfolioState).limit(1);
     if (row?.content) {
       const saved = JSON.parse(row.content) as Partial<Omit<PortfolioContent, "clients" | "projects">> & { clients?: Array<Client | string>; projects?: Array<Partial<Project> & Pick<Project, "id" | "title">> };
       const tools = (saved.tools ?? defaultContent.tools).map((tool) => ({ ps: "Photoshop", ai: "Illustrator", xd: "Adobe XD" }[tool.trim().toLowerCase()] ?? tool.trim()));
