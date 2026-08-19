@@ -1,4 +1,4 @@
-import { createAdminSession } from "../../../chatgpt-auth";
+import { adminPasswordConfigured, createAdminSession } from "../../../chatgpt-auth";
 
 function safeReturnTo(value: FormDataEntryValue | null) {
   const raw = typeof value === "string" ? value : "";
@@ -10,6 +10,13 @@ export async function POST(request: Request) {
   const formData = await request.formData();
   const password = String(formData.get("password") ?? "");
   const returnTo = safeReturnTo(formData.get("return_to"));
+
+  if (!adminPasswordConfigured()) {
+    return Response.redirect(
+      new URL(`/admin/login?error=missing&return_to=${encodeURIComponent(returnTo)}`, request.url),
+      303,
+    );
+  }
 
   if (await createAdminSession(password)) {
     return Response.redirect(new URL(returnTo, request.url), 303);

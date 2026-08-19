@@ -1,8 +1,5 @@
 import { redirect } from "next/navigation";
-import {
-  adminPasswordConfigured,
-  getAdminUser,
-} from "../../chatgpt-auth";
+import { getAdminUser } from "../../chatgpt-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -19,11 +16,9 @@ export default async function AdminLoginPage({
 }) {
   const params = (await searchParams) ?? {};
   const returnTo = safeReturnTo(params.return_to);
-  const error = params.error === "1";
+  const error = params.error;
 
   if (await getAdminUser()) redirect(returnTo);
-
-  const configured = adminPasswordConfigured();
 
   return (
     <main className="admin-login-shell">
@@ -34,11 +29,7 @@ export default async function AdminLoginPage({
       >
         <span>PAINEL ADMIN</span>
         <h1>Entrar no painel</h1>
-        <p>
-          {configured
-            ? "Digite a senha administrativa para editar o portfolio."
-            : "Configure ADMIN_PASSWORD nas variaveis de ambiente para ativar o acesso em producao."}
-        </p>
+        <p>Digite a senha administrativa para editar o portfolio.</p>
         <input type="hidden" name="return_to" value={returnTo} />
         <label>
           Senha
@@ -46,14 +37,14 @@ export default async function AdminLoginPage({
             name="password"
             type="password"
             autoComplete="current-password"
-            disabled={!configured}
             required
           />
         </label>
-        {error && <strong>Senha incorreta.</strong>}
-        <button type="submit" disabled={!configured}>
-          Entrar
-        </button>
+        {error === "1" && <strong>Senha incorreta.</strong>}
+        {error === "missing" && (
+          <strong>ADMIN_PASSWORD nao esta disponivel neste deploy.</strong>
+        )}
+        <button type="submit">Entrar</button>
       </form>
     </main>
   );
