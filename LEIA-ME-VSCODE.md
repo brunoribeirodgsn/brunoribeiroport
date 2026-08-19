@@ -41,6 +41,14 @@ Acesse:
 http://localhost:3000/admin
 ```
 
+Para publicar em Vercel ou outro servidor Next comum, configure a variavel de ambiente:
+
+```text
+ADMIN_PASSWORD=sua-senha-forte-aqui
+```
+
+Depois acesse `/admin`, entre com essa senha e o painel ficara liberado por sessao segura.
+
 No ambiente local, o painel abre sem login para facilitar a edição. No site publicado, ele continua protegido pelo login do proprietário.
 
 ## Pastas principais
