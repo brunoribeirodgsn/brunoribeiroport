@@ -1,19 +1,30 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ExternalLink, Menu, X } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type { PortfolioContent } from "../lib/content";
-import { typographyVariables } from "../lib/typography";
+import { SiteFooter, SiteHeader, useLang } from "./Chrome";
+import { WorkCard } from "./PortfolioSite";
 
 export function ProjectsPage({ content }: { content: PortfolioContent }) {
-  const [filter, setFilter] = useState("Todos"); const [menu, setMenu] = useState(false);
-  const categories = ["Todos", ...Array.from(new Set(content.projects.flatMap((p) => p.categories)))];
-  const projects = useMemo(() => filter === "Todos" ? content.projects : content.projects.filter((p) => p.categories.includes(filter)), [content.projects, filter]);
-  return <main className="projects-page" style={{ "--accent": content.brand.accent, ...typographyVariables(content.typography) } as React.CSSProperties}>
-    <header className="site-header"><div className="container header-inner"><Link className="brand" href="/">{content.brand.name}<em>{content.brand.suffix}</em></Link><nav><Link href="/">Início</Link><Link href="/#servicos">Serviços</Link><span className="active">Projetos</span><Link href="/#depoimentos">Depoimentos</Link><Link href="/#contato">Contato</Link></nav><Link className="header-cta" href="/#contato">{content.brand.headerCta} <ArrowRight size={16} /></Link><button className="menu-button" onClick={() => setMenu(!menu)} aria-label="Abrir menu">{menu ? <X /> : <Menu />}</button></div>{menu && <div className="mobile-nav"><Link href="/">Início</Link><Link href="/#servicos">Serviços</Link><Link href="/#contato">Contato</Link></div>}</header>
-    <section className="projects-hero"><div className="projects-hero-glow" /><div className="container"><Link href="/" className="back-link"><ArrowLeft size={16} /> VOLTAR AO INÍCIO</Link><span className="eyebrow">{content.projectsPage.eyebrow}</span><h1>{content.projectsPage.title}<br /><em>{content.projectsPage.accentTitle}</em></h1><p>{content.projectsPage.description}</p><div className="portfolio-stats">{content.stats.map((s) => <div key={s.label}><strong>{s.value}</strong><small>{s.label}</small></div>)}</div></div></section>
-    <section className="portfolio-list"><div className="container"><div className="filters">{categories.map((category) => <button key={category} onClick={() => setFilter(category)} className={filter === category ? "active" : ""}>{category}</button>)}</div><div className="portfolio-grid">{projects.map((p) => <article className="portfolio-card" key={p.id} style={{ "--project-color": p.color } as React.CSSProperties}><div><img src={p.image} alt={p.title} />{p.featured && <span>DESTAQUE</span>}<Link href={`/projetos/${encodeURIComponent(p.id)}`} aria-label={`Abrir ${p.title}`}><ExternalLink /></Link></div><section><div><h2>{p.title}</h2><p>{p.categories.join(" • ")} · {p.year}</p></div><Link href={`/projetos/${encodeURIComponent(p.id)}`}>VER PROJETO <ArrowRight size={16} /></Link></section></article>)}</div></div></section>
-    <section className="project-cta"><div className="container"><div><span>{content.projectsPage.ctaEyebrow}</span><h2>{content.projectsPage.ctaTitle} <em>{content.projectsPage.ctaAccent}</em></h2><p>{content.projectsPage.ctaDescription}</p></div><Link href="/#contato">FALAR SOBRE MEU PROJETO <ArrowRight /></Link></div></section>
-    <footer><div className="container footer-inner"><Link className="brand" href="/">{content.brand.name}<em>{content.brand.suffix}</em></Link><p>{content.brand.footer}</p></div></footer>
+  const { t } = useLang();
+  const [filter, setFilter] = useState("__all");
+  const categories = Array.from(new Set(content.projects.flatMap((p) => p.categories)));
+  const projects = useMemo(() => filter === "__all" ? content.projects : content.projects.filter((p) => p.categories.includes(filter)), [content.projects, filter]);
+  return <main className="site" style={{ "--ac": "#d4ff3f" } as React.CSSProperties}>
+    <SiteHeader brand={content.brand} active="work" />
+    <section className="page-hero">
+      <span className="mono">{t.projects.eyebrow}</span>
+      <h1>{t.projects.title} <em>{t.projects.accent}</em></h1>
+      <div className="filters">
+        {["__all", ...categories].map((c) => <button key={c} className={filter === c ? "on" : ""} onClick={() => setFilter(c)}>{c === "__all" ? t.projects.filter : c}</button>)}
+      </div>
+    </section>
+    <section className="sec tight"><div className="wgrid" key={filter}>{projects.map((p, i) => <WorkCard key={p.id} project={p} index={i} viewLabel={t.work.view} />)}</div></section>
+    <section className="cta-band">
+      <h2>{t.projects.cta}</h2>
+      <Link href="/#contato" className="pill-cta solid big" data-magnetic>{t.projects.ctaBtn}<ArrowRight size={18} /></Link>
+    </section>
+    <SiteFooter brand={content.brand} instagram={content.brand.instagram} email={content.contact.email} />
   </main>;
 }
