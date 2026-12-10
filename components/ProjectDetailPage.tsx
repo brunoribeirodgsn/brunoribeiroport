@@ -23,7 +23,8 @@ export function ProjectDetailPage({ content, project }: { content: PortfolioCont
   const media = [project.image, ...project.gallery].filter((item, index, list) => item && list.indexOf(item) === index);
   const idx = content.projects.findIndex((p) => p.id === project.id);
   const next = content.projects[(idx + 1) % content.projects.length];
-  return <main className="site" style={{ "--ac": "#ff6b2c", "--pc": project.color } as React.CSSProperties}>
+  const siteAccent = content.hero.trailColor || content.brand.accent || "#ff6b2c";
+  return <main className="site" style={{ "--ac": siteAccent, "--pc": project.color } as React.CSSProperties}>
     <SiteHeader brand={content.brand} active="work" />
     <section className="case-hero">
       <Link href="/projetos" className="mono back">← {t.projects.back}</Link>

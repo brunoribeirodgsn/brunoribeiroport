@@ -11,7 +11,8 @@ export function ProjectsPage({ content }: { content: PortfolioContent }) {
   const [filter, setFilter] = useState("__all");
   const categories = Array.from(new Set(content.projects.flatMap((p) => p.categories)));
   const projects = useMemo(() => filter === "__all" ? content.projects : content.projects.filter((p) => p.categories.includes(filter)), [content.projects, filter]);
-  return <main className="site" style={{ "--ac": "#ff6b2c" } as React.CSSProperties}>
+  const siteAccent = content.hero.trailColor || content.brand.accent || "#ff6b2c";
+  return <main className="site" style={{ "--ac": siteAccent } as React.CSSProperties}>
     <SiteHeader brand={content.brand} active="work" />
     <section className="page-hero">
       <span className="mono">{t.projects.eyebrow}</span>

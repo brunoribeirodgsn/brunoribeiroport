@@ -23,7 +23,7 @@ html.has-cursor .cursor { display: block; }
 html.has-cursor .site, html.has-cursor .site a, html.has-cursor .site button { cursor: none; }
 .cursor::before { content: ""; position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ac, #ff6b2c); mix-blend-mode: difference; transition: width .25s, height .25s, margin .25s, background .25s; }
 .cursor.hover::before { width: 44px; height: 44px; margin: -22px 0 0 -22px; background: #fff; }
-.cursor.big::before { width: 92px; height: 92px; margin: -46px 0 0 -46px; background: #ff6b2c; mix-blend-mode: normal; }
+.cursor.big::before { width: 92px; height: 92px; margin: -46px 0 0 -46px; background: var(--ac, #ff6b2c); mix-blend-mode: normal; }
 .cursor span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); font: 600 11px var(--f-mono), monospace; letter-spacing: .06em; text-transform: uppercase; color: #000; white-space: nowrap; opacity: 0; transition: opacity .2s; }
 .cursor.big span { opacity: 1; }
 
@@ -60,7 +60,7 @@ html.has-cursor .site, html.has-cursor .site a, html.has-cursor .site button { c
 /* hero */
 .hx { min-height: 100svh; position: relative; display: flex; align-items: center; padding: 120px var(--pad) 70px; isolation: isolate; --sy: 0; overflow: hidden; }
 .hx-bg { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
-.mesh { position: absolute; inset: -20%; background: radial-gradient(40% 40% at 20% 35%, rgba(255,107,44,.14), transparent 70%), radial-gradient(35% 45% at 85% 20%, rgba(255,90,31,.14), transparent 70%); filter: blur(40px); animation: drift 18s ease-in-out infinite alternate; }
+.mesh { position: absolute; inset: -20%; background: radial-gradient(40% 40% at 20% 35%, color-mix(in srgb, var(--ac) 16%, transparent), transparent 70%), radial-gradient(35% 45% at 85% 20%, color-mix(in srgb, var(--ac) 14%, transparent), transparent 70%); filter: blur(40px); animation: drift 18s ease-in-out infinite alternate; }
 @keyframes drift { to { transform: translate3d(4%, -3%, 0) scale(1.12) rotate(4deg); } }
 .hx-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
 .hx-bg::after { content: ""; position: absolute; inset: -24px; opacity: .55; background-image: radial-gradient(rgba(255,255,255,.6) .75px, transparent 1px), radial-gradient(rgba(255,255,255,.38) .65px, transparent .9px), radial-gradient(rgba(255,255,255,.45) .65px, transparent .9px); background-size: 37px 41px, 53px 29px, 71px 67px; background-position: 7px 11px, 19px 3px, 31px 23px; animation: stardust 10s ease-in-out infinite alternate; }
@@ -77,8 +77,8 @@ html.has-cursor .site, html.has-cursor .site a, html.has-cursor .site button { c
 .hero-sub { color: #8f8d88; font-size: clamp(15px, 1.15vw, 17px); line-height: 1.6; max-width: 46ch; margin-top: 4px; }
 .hx-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 .btn-grad, .btn-white { display: inline-flex; align-items: center; gap: 14px; height: 46px; padding: 0 8px 0 20px; border-radius: 10px; font-size: 13.5px; font-weight: 500; transition: transform .25s ease-out, box-shadow .3s, filter .3s; }
-.btn-grad { background: linear-gradient(95deg, #ff7a1a, #ff3d7f); color: #fff; box-shadow: 0 10px 34px -6px rgba(255,90,40,.55); }
-.btn-grad:hover { filter: brightness(1.1); box-shadow: 0 14px 44px -6px rgba(255,90,40,.75); }
+.btn-grad { background: linear-gradient(95deg, var(--ac), color-mix(in srgb, var(--ac) 72%, #ff2a78)); color: #fff; box-shadow: 0 10px 34px -6px color-mix(in srgb, var(--ac) 58%, transparent); }
+.btn-grad:hover { filter: brightness(1.1); box-shadow: 0 14px 44px -6px color-mix(in srgb, var(--ac) 78%, transparent); }
 .btn-white { background: #f4f2ee; color: #0b0b0a; }
 .btn-white:hover { background: #fff; }
 .btn-grad i, .btn-white i { width: 32px; height: 32px; display: grid; place-items: center; border-left: 1px solid currentColor; border-color: rgba(255,255,255,.35); border-radius: 0; margin-left: 4px; padding-left: 6px; width: 38px; }

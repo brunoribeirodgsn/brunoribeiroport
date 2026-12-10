@@ -130,6 +130,10 @@ export function PortfolioSite({ content }: { content: PortfolioContent }) {
 
   const marquee = [...t.marquee, ...t.marquee];
   const projects = content.projects.slice(0, 6);
+  const siteAccent = content.hero.trailColor || content.brand.accent || "#ff6b2c";
+  useEffect(() => {
+    document.documentElement.style.setProperty("--ac", siteAccent);
+  }, [siteAccent]);
   const heroEyebrow = lang === "pt" && content.hero.eyebrow ? content.hero.eyebrow : t.hero.kicker;
   const heroTitleLines = lang === "pt" && content.hero.title ? content.hero.title.split(/\r?\n/).filter(Boolean) : [t.hero.l1, t.hero.l2];
   const heroAccent = lang === "pt" && content.hero.accentTitle ? content.hero.accentTitle : t.hero.l3;
@@ -138,12 +142,12 @@ export function PortfolioSite({ content }: { content: PortfolioContent }) {
   const heroSecondary = lang === "pt" && content.hero.secondaryCta ? content.hero.secondaryCta : t.hero.projects;
   const primaryToProjects = /proj|trabalh|portf/i.test(heroPrimary);
 
-  return <main className="site" style={{ "--ac": "#ff6b2c" } as React.CSSProperties}>
+  return <main className="site" style={{ "--ac": siteAccent } as React.CSSProperties}>
     <SiteHeader brand={content.brand} />
 
     <section className="hx" id="inicio" ref={heroRef}>
       <div className="hx-bg"><div className="mesh" /></div>
-      <div className="hx-fx"><HeroFx src={content.hero.image} effect={content.hero.effect} intensity={content.hero.effectIntensity} accent={content.hero.trailColor || "#ff6b2c"} /></div>
+      <div className="hx-fx"><HeroFx src={content.hero.image} effect={content.hero.effect} intensity={content.hero.effectIntensity} accent={siteAccent} /></div>
       <div className="hx-copy">
         <span className="hero-eyebrow">{heroEyebrow}</span>
         <h1 className="hero-title" aria-label={`${heroTitleLines.join(" ")} ${heroAccent}`}>
