@@ -46,9 +46,11 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
     let gray: HTMLCanvasElement | null = null;
     let layer: HTMLCanvasElement | null = null;
     let small: HTMLCanvasElement | null = null;
-    let screened: HTMLCanvasElement | null = null, hot: HTMLCanvasElement | null = null;
+    let frames: HTMLCanvasElement[] = [], clean: HTMLCanvasElement | null = null;
+    let stars: { x: number; y: number; ph: number; sp: number }[] = [];
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
 
-    const st = { px: 0.6, py: 0.45, tx: 0.6, ty: 0.45, e: 0, te: 0, t: 0, lastMove: -99999, lastY: window.scrollY, sy: window.scrollY };
+    const st = { px: 0.62, py: 0.45, tx: 0.62, ty: 0.45, e: 0, te: 0, t: 0, lastMove: -99999, lastY: window.scrollY, sy: window.scrollY, lens: 1, tLens: 1, inside: false };
 
     const mk = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 
@@ -65,41 +67,53 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       try {
         if (effect === "screen") {
           const bw = base.width, bh = base.height;
-          const cp = Math.max(2, Math.round((W < 600 ? 2.6 : 3) * dpr));
+          const cp = Math.max(2, Math.round(2 * dpr));
           const cx = Math.ceil(bw / cp), cy = Math.ceil(bh / cp);
           const sm = mk(cx, cy); const sc = sm.getContext("2d")!;
           sc.drawImage(base, 0, 0, cx, cy);
           const sd = sc.getImageData(0, 0, cx, cy).data;
-          screened = mk(bw, bh); hot = mk(bw, bh);
-          const so = screened.getContext("2d")!.createImageData(bw, bh);
-          const ho = hot.getContext("2d")!.createImageData(bw, bh);
+          const vals = new Float32Array(cx * cy);
+          for (let k = 0; k < vals.length; k++) {
+            let v = (0.2126 * sd[k * 4] + 0.7152 * sd[k * 4 + 1] + 0.0722 * sd[k * 4 + 2]) / 255;
+            v = clamp((v - 0.07) * 1.48, 0, 1); vals[k] = Math.pow(v, 1.32);
+          }
           const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-          for (let j = 0; j < cy; j++) {
-            for (let i = 0; i < cx; i++) {
-              const k = (j * cx + i) * 4;
-              let v = (0.2126 * sd[k] + 0.7152 * sd[k + 1] + 0.0722 * sd[k + 2]) / 255;
-              v = clamp((v - 0.03) * 2.6, 0, 1); v = Math.pow(v, 0.72);
-              const n = hash(i, j);
-              v = clamp(v + (n - 0.5) * 0.22 * (v > 0.04 ? 1 : 0), 0, 1);
-              if (v < 0.07 && n > 0.985) v = 0.35 + n * 0.5;      // stardust in the dark
-              if (v < 0.05) continue;
-              const r = Math.round(255 * v), g = Math.round(236 * v), bl = Math.round(228 * v);
-              const hr = Math.min(255, Math.round(330 * v)), hg = Math.round(110 * v), hb = Math.round(40 * v);
-              for (let yy = 0; yy < cp; yy++) {
-                const y = j * cp + yy; if (y >= bh) break;
-                for (let xx = 0; xx < cp; xx++) {
-                  const x = i * cp + xx; if (x >= bw) break;
-                  const f = xx === cp - 1 || yy === cp - 1 ? 0.3 : 1;   // fine grid lines, like a printed screen
-                  const o = (y * bw + x) * 4;
-                  so.data[o] = r * f; so.data[o + 1] = g * f; so.data[o + 2] = bl * f; so.data[o + 3] = 255;
-                  ho.data[o] = hr * f; ho.data[o + 1] = hg * f; ho.data[o + 2] = hb * f; ho.data[o + 3] = 255;
+          // 3 different 1-bit dither "takes" of the same picture; cycling them makes the dots boil/shimmer.
+          frames = [0, 1, 2].map((fi) => {
+            const c = mk(bw, bh); const cc = c.getContext("2d")!;
+            const out = cc.createImageData(bw, bh); const od = out.data;
+            for (let j = 0; j < cy; j++) {
+              for (let i = 0; i < cx; i++) {
+                const v = vals[j * cx + i];
+                const n = hash(i + fi * 977, j + fi * 131);
+                const on = v > 0.06 ? v > n * 0.96 : n > 0.9965;      // dark area: only sparse specks
+                if (!on) continue;
+                const br = 0.82 + 0.18 * hash(j + fi * 31, i * 7);
+                const rr = 255 * br, gg = 241 * br, bb = 232 * br;
+                for (let yy = 0; yy < cp; yy++) {
+                  const y = j * cp + yy; if (y >= bh) break;
+                  for (let xx = 0; xx < cp; xx++) {
+                    const x = i * cp + xx; if (x >= bw) break;
+                    const f = (xx === cp - 1 || yy === cp - 1) && cp > 2 ? 0.55 : 1;
+                    const o = (y * bw + x) * 4;
+                    od[o] = rr * f; od[o + 1] = gg * f; od[o + 2] = bb * f; od[o + 3] = 255;
+                  }
                 }
               }
             }
+            cc.putImageData(out, 0, 0); return c;
+          });
+          // smooth, high-contrast version shown inside the lens
+          const data = b.getImageData(0, 0, bw, bh);
+          clean = mk(bw, bh); const clc = clean.getContext("2d")!;
+          const co = clc.createImageData(bw, bh);
+          for (let i = 0; i < data.data.length; i += 4) {
+            let v = (0.2126 * data.data[i] + 0.7152 * data.data[i + 1] + 0.0722 * data.data[i + 2]) / 255;
+            v = Math.pow(clamp((v - 0.02) * 1.72, 0, 1), 0.9) * 255;
+            co.data[i] = v; co.data[i + 1] = v * 0.985; co.data[i + 2] = v * 0.97; co.data[i + 3] = 255;
           }
-          screened.getContext("2d")!.putImageData(so, 0, 0);
-          hot.getContext("2d")!.putImageData(ho, 0, 0);
-          layer = mk(bw, bh);
+          clc.putImageData(co, 0, 0);
+          stars = Array.from({ length: 90 }, (_, k) => ({ x: hash(k, 1.3) * W, y: hash(k, 7.1) * H, ph: hash(k, 3.3) * 6.28, sp: 0.6 + hash(k, 9.9) * 2.2 }));
         } else if (effect === "halftone") {
           cell = W < 600 ? 7 : 8;
           cols = Math.ceil(W / cell); rows = Math.ceil(H / cell);
@@ -155,22 +169,113 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
     };
 
     const rScreen = () => {
-      if (!screened || !hot || !layer) return;
+      if (!frames.length || !clean) return;
       const sy = clamp(st.sy, 0, 700);
-      const ox = (st.px - 0.5) * -18 * I, oy = (st.py - 0.5) * -12 * I - sy * 0.06;
-      ctx.drawImage(screened, -10 + ox, -10 + oy, W + 20, H + 20);
-      // reaction: cells under the cursor / scroll light up in the brand colour
-      const lc = layer.getContext("2d")!;
-      lc.setTransform(1, 0, 0, 1, 0, 0);
-      lc.globalCompositeOperation = "source-over"; lc.clearRect(0, 0, layer.width, layer.height);
-      lc.drawImage(hot, 0, 0);
-      lc.globalCompositeOperation = "destination-in";
-      const R = (0.16 + 0.16 * st.e) * Math.max(W, H * 0.8) * I * dpr;
-      const gx = (st.px * W + 10 - ox) / (W + 20) * layer.width, gy = (st.py * H + 10 - oy) / (H + 20) * layer.height;
-      const g = lc.createRadialGradient(gx, gy, 0, gx, gy, R);
-      g.addColorStop(0, "rgba(0,0,0,.95)"); g.addColorStop(0.6, "rgba(0,0,0,.35)"); g.addColorStop(1, "rgba(0,0,0,0)");
-      lc.fillStyle = g; lc.fillRect(0, 0, layer.width, layer.height);
-      ctx.drawImage(layer, -10 + ox, -10 + oy, W + 20, H + 20);
+      const ox = (st.px - 0.5) * -14 * I, oy = (st.py - 0.5) * -10 * I - sy * 0.05;
+      // 1. Living dithered statue: cycle between the 3 stipple takes (~7 fps) so dots breathe & shimmer
+      const fi = reduce ? 0 : Math.floor(st.t * (6.5 + st.e * 8)) % frames.length;
+      ctx.drawImage(frames[fi], -10 + ox, -10 + oy, W + 20, H + 20);
+
+      // 2. Living ambient stardust / twinkling particles
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        const a = 0.12 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(st.t * s.sp + s.ph), 3);
+        const sx = (s.x + Math.sin(st.t * 0.25 + s.ph) * 6 + ox * 0.5 + W) % W;
+        const sy2 = (s.y + Math.cos(st.t * 0.2 + s.ph) * 6 + oy * 0.5 + H) % H;
+        ctx.globalAlpha = a;
+        ctx.fillRect(sx, sy2, 1.5, 1.5);
+      }
+      ctx.globalAlpha = 1;
+
+      // 3. Askane-style circular optical scanner lens revealing smooth statue + chromatic edge + crosshair
+      const showLens = st.lens;
+      if (showLens > 0.01) {
+        const cx = st.px * W, cy = st.py * H;
+        const baseR = clamp(Math.min(W, H) * 0.24, 95, 175) * I;
+        const R = baseR * (0.35 + 0.65 * showLens);
+        const zoom = 1.12;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.clip();
+
+        // dark lens interior
+        ctx.fillStyle = "#080808";
+        ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+        // magnified smooth statue centered on cursor
+        const dw = (W + 20) * zoom, dh = (H + 20) * zoom;
+        const dx = cx - (cx - (-10 + ox)) * zoom;
+        const dy = cy - (cy - (-10 + oy)) * zoom;
+
+        // subtle chromatic aberration (RGB fringe) on the lens edges
+        ctx.globalAlpha = 0.96 * showLens;
+        ctx.drawImage(clean, dx, dy, dw, dh);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.22 * showLens;
+        ctx.filter = "sepia(1) saturate(6) hue-rotate(-40deg)";
+        ctx.drawImage(clean, dx - 3.5 * I, dy - 1.5 * I, dw, dh);
+        ctx.filter = "sepia(1) saturate(6) hue-rotate(155deg)";
+        ctx.drawImage(clean, dx + 3.5 * I, dy + 1.5 * I, dw, dh);
+        ctx.filter = "none";
+        ctx.globalCompositeOperation = "source-over";
+
+        // subtle glass vignette + top-left specular sheen
+        const vig = ctx.createRadialGradient(cx - R * 0.28, cy - R * 0.28, R * 0.1, cx, cy, R);
+        vig.addColorStop(0, "rgba(255,255,255,0.09)");
+        vig.addColorStop(0.65, "rgba(0,0,0,0)");
+        vig.addColorStop(1, "rgba(0,0,0,0.48)");
+        ctx.fillStyle = vig;
+        ctx.globalAlpha = showLens;
+        ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+        // horizontal solid orange-red scanner line
+        ctx.strokeStyle = "rgba(255, 102, 54, 0.85)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - R * 0.9, cy);
+        ctx.lineTo(cx + R * 0.9, cy);
+        ctx.stroke();
+
+        // vertical dashed orange-red scanner arc/line
+        ctx.save();
+        ctx.setLineDash([5, 6]);
+        ctx.strokeStyle = "rgba(255, 102, 54, 0.85)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx + R * 0.14, cy - R * 0.95);
+        ctx.quadraticCurveTo(cx + R * 0.04, cy, cx + R * 0.22, cy + R * 0.95);
+        ctx.stroke();
+        ctx.restore();
+
+        // bottom glowing 3D scan ring with slight RGB halo
+        const ey = cy + R * 0.72, erx = R * 0.56, ery = R * 0.16;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = "rgba(0, 220, 180, 0.35)";
+        ctx.beginPath(); ctx.ellipse(cx - 2, ey + 1, erx, ery, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "rgba(255, 92, 42, 0.75)";
+        ctx.beginPath(); ctx.ellipse(cx, ey, erx, ery, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+
+        // crisp gradient lens rim
+        const rim = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+        rim.addColorStop(0, "rgba(255, 255, 255, 0.45)");
+        rim.addColorStop(0.5, "rgba(255, 107, 44, 0.85)");
+        rim.addColorStop(1, "rgba(255, 61, 127, 0.9)");
+        ctx.strokeStyle = rim;
+        ctx.globalAlpha = showLens;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
     };
 
     const rHalftone = () => {
@@ -277,8 +382,11 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
         st.tx = 0.55 + 0.28 * Math.cos(phase * 2.4 + st.t * 0.35);
         st.ty = 0.5 + 0.34 * Math.sin(phase * 3.2 + st.t * 0.45);
       }
-      st.px += (st.tx - st.px) * 0.09; st.py += (st.ty - st.py) * 0.09;
+      st.px += (st.tx - st.px) * 0.1; st.py += (st.ty - st.py) * 0.1;
       st.e += (st.te - st.e) * 0.14; st.te *= 0.93;
+      // Show lens when hovering the statue, during scroll/touch, or gently drifting when idle
+      st.tLens = st.inside || coarse || sinceMove > 1800 || st.e > 0.05 ? 1 : 0;
+      st.lens += (st.tLens - st.lens) * 0.14;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       if (!img) return;
@@ -304,7 +412,9 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
     // ---------- input ----------
     const rel = (cx: number, cy: number) => {
       const r = canvas.getBoundingClientRect();
-      st.tx = clamp((cx - r.left) / r.width, -0.1, 1.1); st.ty = clamp((cy - r.top) / r.height, -0.1, 1.1);
+      const nx = (cx - r.left) / r.width, ny = (cy - r.top) / r.height;
+      st.inside = nx >= -0.05 && nx <= 1.05 && ny >= -0.05 && ny <= 1.05;
+      st.tx = clamp(nx, -0.1, 1.1); st.ty = clamp(ny, -0.1, 1.1);
       st.lastMove = performance.now();
     };
     let lx = 0, ly = 0;

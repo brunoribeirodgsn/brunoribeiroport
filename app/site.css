@@ -62,10 +62,11 @@ html.has-cursor .site, html.has-cursor .site a, html.has-cursor .site button { c
 .mesh { position: absolute; inset: -20%; background: radial-gradient(40% 40% at 20% 35%, rgba(255,107,44,.14), transparent 70%), radial-gradient(35% 45% at 85% 20%, rgba(255,90,31,.14), transparent 70%); filter: blur(40px); animation: drift 18s ease-in-out infinite alternate; }
 @keyframes drift { to { transform: translate3d(4%, -3%, 0) scale(1.12) rotate(4deg); } }
 .hx-fx { position: absolute; top: 0; right: 0; bottom: 0; width: min(60%, 960px); z-index: -1; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22%); mask-image: linear-gradient(90deg, transparent 0, #000 22%); }
-.hx-bg::after { content: ""; position: absolute; inset: 0; opacity: .5; background-image: radial-gradient(rgba(255,255,255,.55) .7px, transparent .9px), radial-gradient(rgba(255,255,255,.35) .6px, transparent .8px), radial-gradient(rgba(255,255,255,.4) .6px, transparent .8px); background-size: 37px 41px, 53px 29px, 71px 67px; background-position: 7px 11px, 19px 3px, 31px 23px; }
+.hx-bg::after { content: ""; position: absolute; inset: -24px; opacity: .55; background-image: radial-gradient(rgba(255,255,255,.6) .75px, transparent 1px), radial-gradient(rgba(255,255,255,.38) .65px, transparent .9px), radial-gradient(rgba(255,255,255,.45) .65px, transparent .9px); background-size: 37px 41px, 53px 29px, 71px 67px; background-position: 7px 11px, 19px 3px, 31px 23px; animation: stardust 10s ease-in-out infinite alternate; }
+@keyframes stardust { 0% { opacity: .38; transform: translate3d(0, 0, 0); } 50% { opacity: .72; transform: translate3d(8px, -6px, 0); } 100% { opacity: .45; transform: translate3d(-6px, 8px, 0); } }
 .herofx { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s ease; }
 .herofx.ready { opacity: 1; }
-.hx-copy { width: min(760px, 100%); position: relative; z-index: 2; display: grid; gap: 22px; justify-items: start; }
+.hx-copy { width: min(760px, 100%); max-width: 100%; min-width: 0; position: relative; z-index: 2; display: grid; gap: 22px; justify-items: start; }
 .hero-eyebrow { color: var(--ac); font-size: 14px; font-weight: 500; letter-spacing: 0; }
 .hero-title { font-size: clamp(46px, 6.2vw, 100px); line-height: .98; letter-spacing: -.045em; font-weight: 500; margin-top: -4px; }
 .hero-title .line { display: block; overflow: hidden; white-space: nowrap; padding: .05em 0 .22em; margin-bottom: -.18em; }
@@ -242,7 +243,7 @@ html.has-cursor .site, html.has-cursor .site a, html.has-cursor .site button { c
   .burger { display: block; }
   .hx { align-items: flex-end; padding-top: 50vh; padding-bottom: 90px; min-height: 100svh; }
   .hx-fx { width: 100%; height: 62svh; bottom: auto; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
-  .hero-title { font-size: clamp(38px, 10.6vw, 76px); } .showreel { bottom: 28px; }
+  .hero-title { font-size: clamp(32px, 9.6vw, 72px); } .showreel { bottom: 20px; }
   .steps { grid-template-columns: repeat(2, 1fr); } .tgrid { grid-template-columns: 1fr; } .tcard { min-height: 0; gap: 30px; }
   .contact-grid { grid-template-columns: 1fr; }
   .case-story { grid-template-columns: 1fr; gap: 20px; }
