@@ -130,6 +130,13 @@ export function PortfolioSite({ content }: { content: PortfolioContent }) {
 
   const marquee = [...t.marquee, ...t.marquee];
   const projects = content.projects.slice(0, 6);
+  const heroEyebrow = lang === "pt" && content.hero.eyebrow ? content.hero.eyebrow : t.hero.kicker;
+  const heroTitleLines = lang === "pt" && content.hero.title ? content.hero.title.split(/\r?\n/).filter(Boolean) : [t.hero.l1, t.hero.l2];
+  const heroAccent = lang === "pt" && content.hero.accentTitle ? content.hero.accentTitle : t.hero.l3;
+  const heroSub = lang === "pt" && content.hero.description ? content.hero.description : t.hero.sub;
+  const heroPrimary = lang === "pt" && content.hero.primaryCta ? content.hero.primaryCta : t.hero.start;
+  const heroSecondary = lang === "pt" && content.hero.secondaryCta ? content.hero.secondaryCta : t.hero.projects;
+  const primaryToProjects = /proj|trabalh|portf/i.test(heroPrimary);
 
   return <main className="site" style={{ "--ac": "#ff6b2c" } as React.CSSProperties}>
     <SiteHeader brand={content.brand} />
@@ -138,16 +145,17 @@ export function PortfolioSite({ content }: { content: PortfolioContent }) {
       <div className="hx-bg"><div className="mesh" /></div>
       <div className="hx-fx"><HeroFx src={content.hero.image} effect={content.hero.effect} intensity={content.hero.effectIntensity} accent="#ff6b2c" /></div>
       <div className="hx-copy">
-        <span className="hero-eyebrow">{t.hero.kicker}</span>
-        <h1 className="hero-title" aria-label={`${t.hero.l1} ${t.hero.l2} ${t.hero.l3}`}>
-          <span className="line"><span style={{ animationDelay: ".1s" }}>{t.hero.l1}</span></span>
-          <span className="line"><span style={{ animationDelay: ".2s" }}>{t.hero.l2}</span></span>
-          <span className="line"><span style={{ animationDelay: ".3s" }}><em>{t.hero.l3}</em></span></span>
+        <span className="hero-eyebrow">{heroEyebrow}</span>
+        <h1 className="hero-title" aria-label={`${heroTitleLines.join(" ")} ${heroAccent}`}>
+          {heroTitleLines.map((line, idx) => (
+            <span className="line" key={idx}><span style={{ animationDelay: `${0.1 + idx * 0.1}s` }}>{line}</span></span>
+          ))}
+          {heroAccent && <span className="line"><span style={{ animationDelay: `${0.1 + heroTitleLines.length * 0.1}s` }}><em>{heroAccent}</em></span></span>}
         </h1>
-        <p className="hero-sub">{t.hero.sub}</p>
+        <p className="hero-sub">{heroSub}</p>
         <div className="hx-actions">
-          <Link href="/#contato" className="btn-grad" data-magnetic><span>{t.hero.start}</span><i><ArrowUpRight size={14} /></i></Link>
-          <Link href="/#trabalhos" className="btn-white" data-magnetic><span>{t.hero.projects}</span><i><ArrowUpRight size={14} /></i></Link>
+          <Link href={primaryToProjects ? "/#trabalhos" : "/#contato"} className="btn-grad" data-magnetic><span>{heroPrimary}</span><i><ArrowUpRight size={14} /></i></Link>
+          <Link href={primaryToProjects ? "/#contato" : "/#trabalhos"} className="btn-white" data-magnetic><span>{heroSecondary}</span><i><ArrowUpRight size={14} /></i></Link>
         </div>
       </div>
       {reelOk

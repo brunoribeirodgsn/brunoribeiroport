@@ -58,11 +58,37 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       if (!img || !W || !H) return;
       base = mk(W * dpr, H * dpr);
       const b = base.getContext("2d")!;
-      const zoom = effect === "screen" ? 1.14 : 1;
-      const s = Math.max(base.width / img.naturalWidth, base.height / img.naturalHeight) * zoom;
-      const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-      const dx = effect === "screen" ? (base.width - dw) * 0.7 : (base.width - dw) / 2;
-      b.drawImage(img, dx, base.height - dh > 0 ? 0 : (base.height - dh) * 0.12, dw, dh);
+      b.fillStyle = "#000";
+      b.fillRect(0, 0, base.width, base.height);
+      const wide = W > H * 1.15;
+      if (wide) {
+        // Desktop full-width canvas: place the subject on the right side so the mouse lens can travel across 100% of the hero
+        const zoneW = base.width * 0.56;
+        const s = Math.max(zoneW / img.naturalWidth, (base.height * 1.06) / img.naturalHeight);
+        const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+        const dx = base.width - dw * 0.94;
+        const dy = base.height - dh > 0 ? 0 : (base.height - dh) * 0.12;
+        b.drawImage(img, dx, dy, dw, dh);
+        // Soft fade on the left edge of the subject so even non-black uploaded images blend seamlessly into the hero
+        const fade = b.createLinearGradient(dx, 0, dx + dw * 0.28, 0);
+        fade.addColorStop(0, "rgba(0,0,0,1)");
+        fade.addColorStop(1, "rgba(0,0,0,0)");
+        b.fillStyle = fade;
+        b.fillRect(0, 0, dx + dw * 0.28, base.height);
+      } else {
+        // Mobile portrait or square admin preview
+        const targetH = W < 600 ? base.height * 0.66 : base.height;
+        const s = Math.max(base.width / img.naturalWidth, targetH / img.naturalHeight);
+        const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+        b.drawImage(img, (base.width - dw) / 2, 0, dw, dh);
+        if (W < 600) {
+          const fade = b.createLinearGradient(0, targetH * 0.55, 0, targetH * 1.05);
+          fade.addColorStop(0, "rgba(0,0,0,0)");
+          fade.addColorStop(1, "rgba(0,0,0,1)");
+          b.fillStyle = fade;
+          b.fillRect(0, targetH * 0.55, base.width, base.height);
+        }
+      }
       tainted = false;
       try {
         if (effect === "screen") {
@@ -113,7 +139,7 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
             co.data[i] = v; co.data[i + 1] = v * 0.985; co.data[i + 2] = v * 0.97; co.data[i + 3] = 255;
           }
           clc.putImageData(co, 0, 0);
-          stars = Array.from({ length: 90 }, (_, k) => ({ x: hash(k, 1.3) * W, y: hash(k, 7.1) * H, ph: hash(k, 3.3) * 6.28, sp: 0.6 + hash(k, 9.9) * 2.2 }));
+          stars = Array.from({ length: 150 }, (_, k) => ({ x: hash(k, 1.3) * W, y: hash(k, 7.1) * H, ph: hash(k, 3.3) * 6.28, sp: 0.6 + hash(k, 9.9) * 2.2 }));
         } else if (effect === "halftone") {
           cell = W < 600 ? 7 : 8;
           cols = Math.ceil(W / cell); rows = Math.ceil(H / cell);
