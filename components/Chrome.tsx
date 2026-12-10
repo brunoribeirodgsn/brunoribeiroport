@@ -133,8 +133,83 @@ export function SiteHeader({ brand, active }: { brand: { name: string; suffix: s
 
 export function SiteFooter({ brand, instagram, email }: { brand: { name: string; suffix: string; footer: string }; instagram: string; email: string }) {
   const { t } = useLang();
-  return <footer className="ftr">
-    <div className="ftr-word" aria-hidden>{brand.name}<i>{brand.suffix}</i></div>
+  const ftrRef = useRef<HTMLElement>(null);
+  const markRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const ftr = ftrRef.current;
+    const mark = markRef.current;
+    if (!ftr || !mark) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    let ix = 0, iy = 0, tx = 0, ty = 0, a = 0;
+    let inside = false, active = false, inView = false, raf = 0;
+
+    const updateTarget = (cx: number, cy: number) => {
+      const r = mark.getBoundingClientRect();
+      tx = cx - r.left;
+      ty = cy - r.top;
+      const hit = tx >= -80 && ty >= -80 && tx <= r.width + 80 && ty <= r.height + 80;
+      if (hit && !active) { ix = tx; iy = ty; }
+      inside = hit;
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      updateTarget(e.clientX, e.clientY);
+    };
+    const onTouch = (e: TouchEvent) => {
+      const tc = e.touches[0];
+      if (tc) updateTarget(tc.clientX, tc.clientY);
+    };
+    const onLeave = () => { inside = false; };
+
+    const io = new IntersectionObserver(([en]) => {
+      inView = en.isIntersecting;
+      if (!inView) inside = false;
+    }, { threshold: 0 });
+    io.observe(ftr);
+
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      if (!inView && !active) return;
+      a += 0.08 * ((inside ? 1 : 0) - a);
+      ix += 0.16 * (tx - ix);
+      iy += 0.16 * (ty - iy);
+      if (!inside && a < 0.003) {
+        if (active) {
+          active = false;
+          mark.style.setProperty("--fa", "0");
+        }
+      } else {
+        active = true;
+        mark.style.setProperty("--fx", `${ix.toFixed(1)}px`);
+        mark.style.setProperty("--fy", `${iy.toFixed(1)}px`);
+        mark.style.setProperty("--fa", a.toFixed(3));
+      }
+    };
+
+    ftr.addEventListener("pointermove", onMove, { passive: true });
+    ftr.addEventListener("pointerleave", onLeave);
+    ftr.addEventListener("touchmove", onTouch, { passive: true });
+    ftr.addEventListener("touchend", onLeave);
+    raf = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+      ftr.removeEventListener("pointermove", onMove);
+      ftr.removeEventListener("pointerleave", onLeave);
+      ftr.removeEventListener("touchmove", onTouch);
+      ftr.removeEventListener("touchend", onLeave);
+    };
+  }, []);
+
+  return <footer className="ftr" ref={ftrRef}>
+    <div className="ftr-mark" ref={markRef} aria-hidden>
+      <div className="ftr-word ftr-word-base">{brand.name}<span>{brand.suffix}</span></div>
+      <div className="ftr-word ftr-word-hi">{brand.name}<span>{brand.suffix}</span></div>
+    </div>
     <div className="ftr-row">
       <p>© {new Date().getFullYear() < 2027 ? 2026 : new Date().getFullYear()} Bruno Ribeiro. {t.rights}</p>
       <div><a href={`mailto:${email}`}>{email}</a><a href={`https://instagram.com/${instagram.replace("@", "")}`} target="_blank" rel="noreferrer">Instagram {instagram}</a></div>
