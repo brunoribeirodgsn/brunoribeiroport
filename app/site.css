@@ -28,15 +28,16 @@ html.has-cursor .site, html.has-cursor .site a, html.has-cursor .site button { c
 .cursor.big span { opacity: 1; }
 
 /* header */
-.hdr { position: fixed; inset: 0 0 auto; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 24px var(--pad); color: #efece6; background: rgba(8,8,10,0); backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); transition: transform .5s cubic-bezier(.2,.8,.2,1), background .35s ease, backdrop-filter .35s ease, -webkit-backdrop-filter .35s ease; }
-.hdr:hover, .hdr:focus-within { background: rgba(8,8,10,.76); backdrop-filter: blur(26px) saturate(120%); -webkit-backdrop-filter: blur(26px) saturate(120%); }
+.hdr { position: fixed; inset: 0 0 auto; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 22px var(--pad); color: #efece6; background-color: rgba(0,0,0,0); -webkit-backdrop-filter: blur(0px); backdrop-filter: blur(0px); transition: transform .5s cubic-bezier(.2,.8,.2,1), background-color .45s ease, -webkit-backdrop-filter .45s ease, backdrop-filter .45s ease; }
+.hdr.solid, .hdr:hover, .hdr:focus-within { background-color: rgba(0,0,0,.6); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 .hdr.hide { transform: translateY(-110%); }
 .logo { font-weight: 700; font-size: 25px; letter-spacing: -.04em; display: inline-flex; align-items: flex-start; gap: 1px; }
 .logo i { font-style: normal; color: var(--ac); }
 .logo sup { font-size: 10px; font-weight: 500; margin: 2px 0 0 3px; opacity: .6; }
-.hdr-nav { display: flex; gap: 14px; position: absolute; left: 50%; transform: translateX(-50%); }
-.hdr-nav a { padding: 10px 18px; border-radius: 99px; font-size: 16px; font-weight: 500; color: #e6e3dd; transition: .25s; }
-.hdr-nav a:hover, .hdr-nav a.on { color: #000; background: var(--ac); }
+.hdr-nav { display: flex; gap: clamp(28px, 4.5vw, 72px); align-items: center; position: absolute; left: 50%; transform: translateX(-50%); }
+.hdr-nav a { padding: 8px 4px; font-size: 17px; font-weight: 600; color: #fff; transition: opacity .3s ease, color .3s ease; }
+.hdr-nav:has(a:hover) a:not(:hover) { opacity: .45; }
+.hdr-nav a.on { color: var(--ac); }
 .hdr-right { display: flex; align-items: center; gap: 20px; }
 .lang { display: flex; gap: 6px; align-items: center; font: 500 13px var(--f-mono), monospace; color: var(--mut); }
 .lang button { background: none; border: 0; color: inherit; font: inherit; padding: 2px; cursor: pointer; }

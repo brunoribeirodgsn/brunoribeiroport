@@ -101,9 +101,11 @@ export function SiteHeader({ brand, active }: { brand: { name: string; suffix: s
   const { lang, setLang, t } = useLang();
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [solid, setSolid] = useState(false);
   useEffect(() => {
     let last = 0;
-    const onScroll = () => { const y = window.scrollY; setHidden(y > last && y > 160 && !open); last = y; };
+    const onScroll = () => { const y = window.scrollY; setSolid(y > 40); setHidden(y > last && y > 160 && !open); last = y; };
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [open]);
@@ -112,7 +114,7 @@ export function SiteHeader({ brand, active }: { brand: { name: string; suffix: s
     { label: t.nav.work, href: "/#trabalhos" }, { label: t.nav.services, href: "/#servicos" },
     { label: t.nav.process, href: "/#processo" }, { label: t.nav.contact, href: "/#contato" },
   ];
-  return <header className={`hdr ${hidden ? "hide" : ""}`}>
+  return <header className={`hdr ${solid ? "solid" : ""} ${hidden ? "hide" : ""}`}>
     <Link href="/" className="logo" data-cursor="Home">{brand.name}<i>{brand.suffix}</i><sup>©</sup></Link>
     <nav className="hdr-nav">{links.map((l) => <Link key={l.href} href={l.href} className={active === "work" && l.href.endsWith("trabalhos") ? "on" : ""}>{l.label}</Link>)}</nav>
     <div className="hdr-right">
