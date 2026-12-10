@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 
 export const heroEffects = [
-  { id: "halftone", label: "Halftone — pontos reativos (estilo Askane)" },
+  { id: "screen", label: "Tela pontilhada — estilo Askane (padrão)" },
+  { id: "halftone", label: "Pontos grandes — halftone reativo" },
   { id: "pixel", label: "Pixel Lens — mosaico com lente nítida" },
   { id: "rgb", label: "Glitch RGB — separação de canais" },
   { id: "spotlight", label: "Spotlight — lanterna colorida" },
@@ -22,7 +23,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
  * Input: pointer (desktop), touch + scroll (mobile), plus an idle drift so it always moves.
  * Scrolling up/down moves and energizes the effect on every device.
  */
-export function HeroFx({ src, effect = "halftone", intensity = 1, accent = "#d4ff3f", className = "" }: Props) {
+export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2c", className = "" }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -45,6 +46,7 @@ export function HeroFx({ src, effect = "halftone", intensity = 1, accent = "#d4f
     let gray: HTMLCanvasElement | null = null;
     let layer: HTMLCanvasElement | null = null;
     let small: HTMLCanvasElement | null = null;
+    let screened: HTMLCanvasElement | null = null, hot: HTMLCanvasElement | null = null;
 
     const st = { px: 0.6, py: 0.45, tx: 0.6, ty: 0.45, e: 0, te: 0, t: 0, lastMove: -99999, lastY: window.scrollY, sy: window.scrollY };
 
@@ -54,12 +56,51 @@ export function HeroFx({ src, effect = "halftone", intensity = 1, accent = "#d4f
       if (!img || !W || !H) return;
       base = mk(W * dpr, H * dpr);
       const b = base.getContext("2d")!;
-      const s = Math.max(base.width / img.naturalWidth, base.height / img.naturalHeight);
+      const zoom = effect === "screen" ? 1.14 : 1;
+      const s = Math.max(base.width / img.naturalWidth, base.height / img.naturalHeight) * zoom;
       const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-      b.drawImage(img, (base.width - dw) / 2, base.height - dh > 0 ? 0 : (base.height - dh) * 0.35, dw, dh);
+      const dx = effect === "screen" ? (base.width - dw) * 0.7 : (base.width - dw) / 2;
+      b.drawImage(img, dx, base.height - dh > 0 ? 0 : (base.height - dh) * 0.12, dw, dh);
       tainted = false;
       try {
-        if (effect === "halftone") {
+        if (effect === "screen") {
+          const bw = base.width, bh = base.height;
+          const cp = Math.max(2, Math.round((W < 600 ? 2.6 : 3) * dpr));
+          const cx = Math.ceil(bw / cp), cy = Math.ceil(bh / cp);
+          const sm = mk(cx, cy); const sc = sm.getContext("2d")!;
+          sc.drawImage(base, 0, 0, cx, cy);
+          const sd = sc.getImageData(0, 0, cx, cy).data;
+          screened = mk(bw, bh); hot = mk(bw, bh);
+          const so = screened.getContext("2d")!.createImageData(bw, bh);
+          const ho = hot.getContext("2d")!.createImageData(bw, bh);
+          const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+          for (let j = 0; j < cy; j++) {
+            for (let i = 0; i < cx; i++) {
+              const k = (j * cx + i) * 4;
+              let v = (0.2126 * sd[k] + 0.7152 * sd[k + 1] + 0.0722 * sd[k + 2]) / 255;
+              v = clamp((v - 0.03) * 2.6, 0, 1); v = Math.pow(v, 0.72);
+              const n = hash(i, j);
+              v = clamp(v + (n - 0.5) * 0.22 * (v > 0.04 ? 1 : 0), 0, 1);
+              if (v < 0.07 && n > 0.985) v = 0.35 + n * 0.5;      // stardust in the dark
+              if (v < 0.05) continue;
+              const r = Math.round(255 * v), g = Math.round(236 * v), bl = Math.round(228 * v);
+              const hr = Math.min(255, Math.round(330 * v)), hg = Math.round(110 * v), hb = Math.round(40 * v);
+              for (let yy = 0; yy < cp; yy++) {
+                const y = j * cp + yy; if (y >= bh) break;
+                for (let xx = 0; xx < cp; xx++) {
+                  const x = i * cp + xx; if (x >= bw) break;
+                  const f = xx === cp - 1 || yy === cp - 1 ? 0.3 : 1;   // fine grid lines, like a printed screen
+                  const o = (y * bw + x) * 4;
+                  so.data[o] = r * f; so.data[o + 1] = g * f; so.data[o + 2] = bl * f; so.data[o + 3] = 255;
+                  ho.data[o] = hr * f; ho.data[o + 1] = hg * f; ho.data[o + 2] = hb * f; ho.data[o + 3] = 255;
+                }
+              }
+            }
+          }
+          screened.getContext("2d")!.putImageData(so, 0, 0);
+          hot.getContext("2d")!.putImageData(ho, 0, 0);
+          layer = mk(bw, bh);
+        } else if (effect === "halftone") {
           cell = W < 600 ? 7 : 8;
           cols = Math.ceil(W / cell); rows = Math.ceil(H / cell);
           const sm = mk(cols, rows); const sc = sm.getContext("2d")!;
@@ -111,6 +152,25 @@ export function HeroFx({ src, effect = "halftone", intensity = 1, accent = "#d4f
       ctx.globalAlpha = alpha;
       ctx.drawImage(img, (W - dw) / 2 + ox, (H - dh > 0 ? 0 : (H - dh) * 0.35) + oy - (scale - 1) * dh * 0.1, dw, dh);
       ctx.globalAlpha = 1;
+    };
+
+    const rScreen = () => {
+      if (!screened || !hot || !layer) return;
+      const sy = clamp(st.sy, 0, 700);
+      const ox = (st.px - 0.5) * -18 * I, oy = (st.py - 0.5) * -12 * I - sy * 0.06;
+      ctx.drawImage(screened, -10 + ox, -10 + oy, W + 20, H + 20);
+      // reaction: cells under the cursor / scroll light up in the brand colour
+      const lc = layer.getContext("2d")!;
+      lc.setTransform(1, 0, 0, 1, 0, 0);
+      lc.globalCompositeOperation = "source-over"; lc.clearRect(0, 0, layer.width, layer.height);
+      lc.drawImage(hot, 0, 0);
+      lc.globalCompositeOperation = "destination-in";
+      const R = (0.16 + 0.16 * st.e) * Math.max(W, H * 0.8) * I * dpr;
+      const gx = (st.px * W + 10 - ox) / (W + 20) * layer.width, gy = (st.py * H + 10 - oy) / (H + 20) * layer.height;
+      const g = lc.createRadialGradient(gx, gy, 0, gx, gy, R);
+      g.addColorStop(0, "rgba(0,0,0,.95)"); g.addColorStop(0.6, "rgba(0,0,0,.35)"); g.addColorStop(1, "rgba(0,0,0,0)");
+      lc.fillStyle = g; lc.fillRect(0, 0, layer.width, layer.height);
+      ctx.drawImage(layer, -10 + ox, -10 + oy, W + 20, H + 20);
     };
 
     const rHalftone = () => {
@@ -224,6 +284,7 @@ export function HeroFx({ src, effect = "halftone", intensity = 1, accent = "#d4f
       if (!img) return;
       if (tainted || effect === "none") { coverDraw(1.04, (st.px - 0.5) * -14, -clamp(st.sy, 0, 600) * 0.06); return; }
       switch (effect) {
+        case "screen": rScreen(); break;
         case "halftone": rHalftone(); break;
         case "pixel": rPixel(); break;
         case "rgb": rRgb(); break;

@@ -11,7 +11,7 @@ export function ProjectsPage({ content }: { content: PortfolioContent }) {
   const [filter, setFilter] = useState("__all");
   const categories = Array.from(new Set(content.projects.flatMap((p) => p.categories)));
   const projects = useMemo(() => filter === "__all" ? content.projects : content.projects.filter((p) => p.categories.includes(filter)), [content.projects, filter]);
-  return <main className="site" style={{ "--ac": "#d4ff3f" } as React.CSSProperties}>
+  return <main className="site" style={{ "--ac": "#ff6b2c" } as React.CSSProperties}>
     <SiteHeader brand={content.brand} active="work" />
     <section className="page-hero">
       <span className="mono">{t.projects.eyebrow}</span>

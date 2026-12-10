@@ -37,7 +37,7 @@ const projectArt = (title: string, color: string, motif: string) => `data:image/
 export const defaultContent: PortfolioContent = {
   brand: { name: "BRUNO", suffix: ".", accent: "#12d8f4", instagram: "@brunoribeirodgsn", headerCta: "VAMOS CONVERSAR", footer: "© 2026 Bruno Ribeiro. Todos os direitos reservados." },
   navigation: [{ label: "Início", href: "#inicio" }, { label: "Serviços", href: "#servicos" }, { label: "Projetos", href: "#projetos" }, { label: "Depoimentos", href: "#depoimentos" }, { label: "Contato", href: "#contato" }],
-  hero: { eyebrow: "OLÁ, EU SOU BRUNO", title: "DESIGNER &", accentTitle: "WEB DESIGNER", description: "Transformo ideias em experiências digitais memoráveis. Design estratégico, interfaces interativas e sites que geram resultados reais.", primaryCta: "VER PROJETOS", secondaryCta: "VAMOS CONVERSAR", image: "/hero-portal.webp", effect: "halftone", effectIntensity: 1 },
+  hero: { eyebrow: "OLÁ, EU SOU BRUNO", title: "DESIGNER &", accentTitle: "WEB DESIGNER", description: "Transformo ideias em experiências digitais memoráveis. Design estratégico, interfaces interativas e sites que geram resultados reais.", primaryCta: "VER PROJETOS", secondaryCta: "VAMOS CONVERSAR", image: "/hero-bust.jpg", effect: "screen", effectIntensity: 1 },
   stats: [{ value: "10+", label: "ANOS DE EXPERIÊNCIA" }, { value: "150+", label: "CLIENTES ATENDIDOS" }, { value: "250+", label: "PROJETOS ENTREGUES" }],
   tools: ["Ps", "Ai", "Figma", "Xd", "Webflow", "React", "Next.js", "TypeScript", "Sass", "Vercel"],
   clients: ["AURORA", "NEXORA", "VERTEX", "LUMEN", "INÖVVA", "CREATIVA", "FLOWING"].map((name, index) => ({ id: `cliente-${index + 1}`, name, logo: "" })),
@@ -110,7 +110,7 @@ export async function getPortfolioContent(): Promise<PortfolioContent> {
           videos: Array.isArray(project.videos) ? project.videos.filter(Boolean) : [],
         } as Project;
       });
-      return { ...defaultContent, ...saved, tools, clients, projects, brand: { ...defaultContent.brand, ...saved.brand }, hero: { ...defaultContent.hero, ...saved.hero }, headings: { ...defaultContent.headings, ...saved.headings }, projectsPage: { ...defaultContent.projectsPage, ...saved.projectsPage }, contact: { ...defaultContent.contact, ...saved.contact }, typography: { ...defaultContent.typography, ...saved.typography } };
+      return { ...defaultContent, ...saved, tools, clients, projects, brand: { ...defaultContent.brand, ...saved.brand }, hero: { ...defaultContent.hero, ...saved.hero, image: !saved.hero?.image || saved.hero.image === "/hero-portal.webp" ? defaultContent.hero.image : saved.hero.image }, headings: { ...defaultContent.headings, ...saved.headings }, projectsPage: { ...defaultContent.projectsPage, ...saved.projectsPage }, contact: { ...defaultContent.contact, ...saved.contact }, typography: { ...defaultContent.typography, ...saved.typography } };
     }
   } catch { /* The defaults keep the first preview resilient while D1 initializes. */ }
   return defaultContent;

@@ -131,30 +131,28 @@ export function PortfolioSite({ content }: { content: PortfolioContent }) {
   const marquee = [...t.marquee, ...t.marquee];
   const projects = content.projects.slice(0, 6);
 
-  return <main className="site" style={{ "--ac": "#d4ff3f" } as React.CSSProperties}>
+  return <main className="site" style={{ "--ac": "#ff6b2c" } as React.CSSProperties}>
     <SiteHeader brand={content.brand} />
 
-    <section className="hero" id="inicio" ref={heroRef}>
-      <div className="hero-bg"><div className="mesh" /></div>
-      <div className="hero-fx"><HeroFx src={content.hero.image} effect={content.hero.effect} intensity={content.hero.effectIntensity} accent="#d4ff3f" /></div>
-      <div className="hero-copy">
-      <div className="hero-top">
-        <span className="chip"><i className="dot" />{t.available}</span>
-        <span className="mono hero-kicker">{t.hero.kicker}</span>
-      </div>
-      <h1 className="hero-title" aria-label={`${t.hero.l1} ${t.hero.l2} ${t.hero.l3}`}>
-        <span className="line"><span style={{ animationDelay: ".1s" }}>{t.hero.l1}</span></span>
-        <span className="line"><span style={{ animationDelay: ".22s" }}><em>{t.hero.l2}</em> {t.hero.l3}</span></span>
-      </h1>
-      <div className="hero-bottom">
+    <section className="hx" id="inicio" ref={heroRef}>
+      <div className="hx-bg"><div className="mesh" /></div>
+      <div className="hx-fx"><HeroFx src={content.hero.image} effect={content.hero.effect} intensity={content.hero.effectIntensity} accent="#ff6b2c" /></div>
+      <div className="hx-copy">
+        <span className="hero-eyebrow">{t.hero.kicker}</span>
+        <h1 className="hero-title" aria-label={`${t.hero.l1} ${t.hero.l2} ${t.hero.l3}`}>
+          <span className="line"><span style={{ animationDelay: ".1s" }}>{t.hero.l1}</span></span>
+          <span className="line"><span style={{ animationDelay: ".2s" }}>{t.hero.l2}</span></span>
+          <span className="line"><span style={{ animationDelay: ".3s" }}><em>{t.hero.l3}</em></span></span>
+        </h1>
         <p className="hero-sub">{t.hero.sub}</p>
-        <div className="hero-actions">
-          {reelOk && <button className="pill-cta solid" onClick={() => setReel(true)} data-magnetic data-cursor="Play"><Play size={14} fill="currentColor" />{t.hero.reel}</button>}
-          <Link href="/#contato" className="pill-cta" data-magnetic>{t.hero.start}<ArrowUpRight size={15} /></Link>
+        <div className="hx-actions">
+          <Link href="/#contato" className="btn-grad" data-magnetic><span>{t.hero.start}</span><i><ArrowUpRight size={14} /></i></Link>
+          <Link href="/#trabalhos" className="btn-white" data-magnetic><span>{t.hero.projects}</span><i><ArrowUpRight size={14} /></i></Link>
         </div>
       </div>
-      </div>
-      <span className="mono scroll-hint">{t.hero.scroll} ↓</span>
+      {reelOk
+        ? <button className="showreel" onClick={() => setReel(true)} data-cursor="Play"><span>{t.hero.reel}</span><i><Play size={11} fill="currentColor" /></i></button>
+        : <Link href="/#trabalhos" className="showreel"><span>{t.hero.reel}</span><i><Play size={11} fill="currentColor" /></i></Link>}
     </section>
 
     <div className="marquee" aria-hidden><div>{marquee.map((m, i) => <span key={i}>{m}<b>✦</b></span>)}</div></div>
