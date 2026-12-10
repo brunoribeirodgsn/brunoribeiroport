@@ -17,6 +17,7 @@ type Props = { src: string; effect?: string; intensity?: number; accent?: string
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
 const hexRgb = (hex: string): [number, number, number] => {
   const m = hex.replace("#", "").trim();
   const s = m.length === 3 ? m.split("").map((c) => c + c).join("") : m;
@@ -24,139 +25,723 @@ const hexRgb = (hex: string): [number, number, number] => {
   return Number.isFinite(n) && s.length === 6 ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [255, 107, 44];
 };
 
+const companionRgb01 = (rgb: [number, number, number]): [number, number, number] => {
+  const r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  const l = (max + min) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  // Shift hue toward pink/magenta for orange (matches Askane's #FF6A1A -> #FF3D7F) and gives a rich gradient for any admin color
+  const h2 = (h - 34 / 360 + 1) % 1;
+  const s2 = Math.min(1, Math.max(0.75, s));
+  const l2 = clamp(l, 0.48, 0.64);
+  const q = l2 < 0.5 ? l2 * (1 + s2) : l2 + s2 - l2 * s2;
+  const p = 2 * l2 - q;
+  const hue2rgb = (t: number) => {
+    const tt = (t + 1) % 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  return [hue2rgb(h2 + 1 / 3), hue2rgb(h2), hue2rgb(h2 - 1 / 3)];
+};
+
+const drawSubjectOn = (b: CanvasRenderingContext2D, img: HTMLImageElement, bw: number, bh: number, wide: boolean, isMobile: boolean) => {
+  b.fillStyle = "#000";
+  b.fillRect(0, 0, bw, bh);
+  if (wide) {
+    const zoneW = bw * 0.56;
+    const s = Math.max(zoneW / img.naturalWidth, (bh * 1.06) / img.naturalHeight);
+    const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+    const dx = bw - dw * 0.94;
+    const dy = bh - dh > 0 ? 0 : (bh - dh) * 0.12;
+    b.imageSmoothingQuality = "high";
+    b.drawImage(img, dx, dy, dw, dh);
+    const fade = b.createLinearGradient(dx, 0, dx + dw * 0.28, 0);
+    fade.addColorStop(0, "rgba(0,0,0,1)");
+    fade.addColorStop(1, "rgba(0,0,0,0)");
+    b.fillStyle = fade;
+    b.fillRect(0, 0, dx + dw * 0.28, bh);
+  } else {
+    const targetH = isMobile ? bh * 0.68 : bh;
+    const s = Math.max(bw / img.naturalWidth, targetH / img.naturalHeight);
+    const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+    b.imageSmoothingQuality = "high";
+    b.drawImage(img, (bw - dw) / 2, 0, dw, dh);
+    if (isMobile) {
+      const fade = b.createLinearGradient(0, targetH * 0.52, 0, targetH * 1.04);
+      fade.addColorStop(0, "rgba(0,0,0,0)");
+      fade.addColorStop(1, "rgba(0,0,0,1)");
+      b.fillStyle = fade;
+      b.fillRect(0, targetH * 0.52, bw, bh);
+    }
+  }
+};
+
+// ---------------- WebGL2 Askane particle + refractive glass sphere ----------------
+const PARTICLE_VS = `#version 300 es
+precision highp float;
+in vec2 a_pos;
+in float a_lum;
+in float a_seed;
+in float a_kind;
+
+uniform vec2 u_res;
+uniform float u_dpr, u_time, u_intro, u_scroll, u_gb, u_gg;
+uniform sampler2D u_field;
+uniform vec3 u_shock;
+uniform vec3 u_c1, u_c2, u_ink;
+uniform vec2 u_focus;
+
+out vec4 v_col;
+
+float h(float n){ return fract(sin(n*127.1+311.7)*43758.5453); }
+
+void main(){
+  float s = a_seed, t = u_time;
+  bool bust = a_kind > 0.5;
+
+  vec2 p = a_pos;
+  // Gentle living float
+  p += vec2(sin(t*0.55+s*41.0), cos(t*0.47+s*29.0)) * (bust ? 0.3 : 0.8);
+
+  // Fluid trail displacement + heat
+  vec4 f = texture(u_field, clamp(p/u_res, 0.0, 1.0));
+  vec2 vel = (f.rg * 2.0 - 1.0) * 42.0;
+  float heat = f.b;
+  p += vel * (bust ? 0.22 : 1.0);
+
+  // Click shockwave ring
+  float age = t - u_shock.z;
+  if(age > 0.0 && age < 1.8){
+    vec2 d = p - u_shock.xy;
+    float L = length(d) + 0.001;
+    float R = age * 720.0;
+    float w = exp(-pow((L - R)/40.0, 2.0)) * (1.0 - age/1.8);
+    p += (d / L) * w * (bust ? 7.0 : 24.0);
+    heat = max(heat, w * 0.9);
+  }
+
+  // Intro scatter-to-assemble animation (Askane signature entrance)
+  float alphaK = 1.0;
+  float k = clamp(u_intro * 1.7 - h(s*3.1)*0.7, 0.0, 1.0);
+  k = 1.0 - pow(1.0 - k, 3.0);
+  vec2 from = a_pos + (vec2(h(s*5.3), h(s*7.7)) - 0.5) * vec2(1700.0, 1200.0) * (bust ? 1.0 : 0.35);
+  p = mix(from, p, k);
+  alphaK *= k;
+
+  // Scroll scatter dissolution
+  if(u_scroll > 0.0){
+    float r = h(s*9.1);
+    p += vec2(0.45, -1.0) * pow(u_scroll, 1.3) * (150.0 + 1100.0*r)
+       + vec2(sin(s*80.0+t), cos(s*60.0+t)) * 30.0 * u_scroll;
+    alphaK *= 1.0 - smoothstep(0.15, 0.95, u_scroll * (0.55 + r));
+  }
+
+  float tw = 0.72 + 0.28 * sin(t * (0.5 + 2.6 * h(s*2.3)) + s * 44.0);
+  float spark = pow(max(0.0, sin(t*0.31 + s*97.0)), 80.0);
+  vec3 grad = mix(u_c1, u_c2, clamp(p.x / u_res.x, 0.0, 1.0));
+
+  vec3 col;
+  float a, size;
+  if(bust){
+    float l = a_lum;
+    size = u_gb * (0.3 + 0.7 * l);
+    a = (0.22 + 0.78 * pow(l, 0.85)) * (0.84 + 0.16 * tw);
+    col = mix(u_ink, grad, clamp(heat * 0.65, 0.0, 1.0));
+    float sw = sin((a_pos.x * 0.6 - a_pos.y) * 0.0042 - t * 0.8);
+    a *= 1.0 + 0.35 * smoothstep(0.9, 1.0, sw);
+  } else {
+    size = u_gg * (0.24 + 0.12 * h(s*4.4)) + heat * 1.4;
+    a = (0.09 + 0.09 * tw + 0.6 * spark) + heat * 0.85;
+    col = mix(vec3(1.0), grad, clamp(heat * 1.4, 0.0, 1.0));
+    float m = mod(t, 9.0);
+    float L = length(a_pos - u_focus);
+    a += 0.22 * exp(-pow((L - m * 260.0) / 28.0, 2.0)) * (1.0 - m / 9.0);
+  }
+
+  a *= alphaK;
+  gl_PointSize = max(1.0, size * u_dpr);
+  gl_Position = vec4(p.x / u_res.x * 2.0 - 1.0, 1.0 - p.y / u_res.y * 2.0, 0.0, 1.0);
+  v_col = vec4(col * a, a);
+}`;
+
+const PARTICLE_FS = `#version 300 es
+precision mediump float;
+in vec4 v_col;
+out vec4 o;
+void main(){
+  if(v_col.a < 0.002) discard;
+  o = v_col;
+}`;
+
+const LENS_VS = `#version 300 es
+in vec2 a_p;
+void main(){ gl_Position = vec4(a_p, 0.0, 1.0); }`;
+
+const LENS_FS = `#version 300 es
+precision highp float;
+uniform vec2 u_res;
+uniform float u_dpr, u_time, u_mag;
+uniform sampler2D u_sharp;
+uniform vec4 u_lens;
+uniform vec2 u_vel;
+uniform vec3 u_c1, u_c2;
+out vec4 o;
+
+vec3 samp(vec2 px){ return texture(u_sharp, clamp(px / u_res, 0.0, 1.0)).rgb; }
+
+void main(){
+  if(u_lens.w < 0.01){ o = vec4(0.0); return; }
+  vec2 fc = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y);
+  vec2 c = u_lens.xy, q = fc - c;
+
+  float sp = length(u_vel);
+  vec2 dir = sp > 0.01 ? u_vel / sp : vec2(1.0, 0.0);
+  float st = clamp(sp / u_dpr * 0.0044, 0.0, 0.12);
+  float al = dot(q, dir) / (1.0 + st);
+  float pe = (q.x * dir.y - q.y * dir.x) / (1.0 - st * 0.55);
+  vec2 ql = dir * al + vec2(dir.y, -dir.x) * pe;
+
+  float R = u_lens.z * u_lens.w;
+  float d = length(ql) - R;
+
+  if(d > 0.0){
+    float d2 = length(ql - vec2(0.0, 10.0 * u_dpr * u_lens.w)) - R;
+    float sh = 0.5 * exp(-max(d2, 0.0) / (14.0 * u_dpr)) * smoothstep(0.0, 2.0 * u_dpr, d);
+    o = vec4(0.0, 0.0, 0.0, sh * u_lens.w);
+    return;
+  }
+
+  float e = clamp(1.0 + d / (R * 0.45), 0.0, 1.0);
+  vec2 n = normalize(ql + 1e-4);
+  vec2 off = ql / u_mag - n * pow(e, 3.2) * R * 0.2;
+  float ca = 0.016 * e * e + 0.004;
+
+  vec3 col = vec3(
+    samp(c + off * (1.0 + ca)).r,
+    samp(c + off).g,
+    samp(c + off * (1.0 - ca)).b
+  );
+
+  col += vec3(0.025);
+  col *= 1.0 - 0.28 * smoothstep(0.55, 1.0, e) * smoothstep(-0.3, 0.9, ql.y / R);
+  col += smoothstep(0.62, 1.0, e) * 0.16 * smoothstep(0.4, -0.9, ql.y / R);
+
+  vec2 s1 = vec2(-0.42, -0.5) * R;
+  col += exp(-dot(ql - s1, ql - s1) / (0.035 * R * R)) * 0.32;
+  vec2 s2 = vec2(0.5, 0.52) * R;
+  col += exp(-dot(ql - s2, ql - s2) / (0.02 * R * R)) * 0.10;
+
+  float ang = atan(ql.y, ql.x);
+  float ring = 1.0 - smoothstep(1.0 * u_dpr, 2.6 * u_dpr, -d);
+  vec3 g = mix(u_c1, u_c2, 0.5 + 0.5 * sin(ang + u_time * 0.9));
+  float wg = 0.35 + 0.65 * smoothstep(-0.2, 1.0, cos(ang - 0.8));
+  col = mix(col, g, ring * wg * 0.95);
+  col = mix(col, vec3(1.0), ring * 0.55 * smoothstep(0.2, 1.0, cos(ang + 2.3)));
+
+  float aa = smoothstep(0.0, -1.3 * u_dpr, d) * u_lens.w;
+  o = vec4(col * aa, aa);
+}`;
+
+function compileShader(gl: WebGL2RenderingContext, type: number, src: string) {
+  const s = gl.createShader(type);
+  if (!s) throw new Error("shader");
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || "compile");
+  return s;
+}
+
+function createProgram(gl: WebGL2RenderingContext, vs: string, fs: string) {
+  const p = gl.createProgram()!;
+  gl.attachShader(p, compileShader(gl, gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compileShader(gl, gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link");
+  const u: Record<string, WebGLUniformLocation | null> = {};
+  const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < count; i++) {
+    const info = gl.getActiveUniform(p, i);
+    if (info) u[info.name.replace(/\[0\]$/, "")] = gl.getUniformLocation(p, info.name);
+  }
+  return { p, u };
+}
+
 /**
- * Canvas hero image with 5 interactive effects.
- * Input: pointer (desktop), touch + scroll (mobile), plus an idle drift so it always moves.
- * Scrolling up/down moves and energizes the effect on every device.
+ * Interactive hero canvas:
+ * - "screen": Authentic Askane-style WebGL2 particle matrix with scatter-to-assemble intro,
+ *   living grid dots, fluid velocity+heat trail, click shockwave, scroll dissolution, and 3D glass lens.
+ * - "halftone" | "pixel" | "rgb" | "spotlight" | "float" | "none": 2D canvas effects selectable in admin.
  */
 export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2c", className = "" }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
 
+  // ---------------- WebGL2 Askane Screen Effect ----------------
   useEffect(() => {
+    if (effect !== "screen") return;
+    const canvas = canvasRef.current;
+    const host = canvas?.parentElement;
+    if (!canvas || !host) return;
+
+    const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, antialias: false, alpha: true });
+    if (!gl) return;
+
+    const I = clamp(intensity || 1, 0.4, 2);
+    const rgb = hexRgb(accent);
+    const c1: [number, number, number] = [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255];
+    const c2 = companionRgb01(rgb);
+    const ink: [number, number, number] = [243 / 255, 237 / 255, 231 / 255];
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+
+    let P: ReturnType<typeof createProgram>;
+    let Lp: ReturnType<typeof createProgram>;
+    try {
+      P = createProgram(gl, PARTICLE_VS, PARTICLE_FS);
+      Lp = createProgram(gl, LENS_VS, LENS_FS);
+    } catch {
+      return;
+    }
+
+    const vbo = gl.createBuffer();
+    const tri = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, tri);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const texF = gl.createTexture();
+    const texS = gl.createTexture();
+
+    let alive = true, visible = true, raf = 0;
+    let img: HTMLImageElement | null = null;
+    let W = 0, H = 0, dpr = 1, nPts = 0, gg = 6.5, gb = 2.4;
+    let FW = 160, FH = 90;
+    let fvx = new Float32Array(1), fvy = new Float32Array(1), fh = new Float32Array(1), tmp = new Float32Array(1);
+    let fbuf = new Uint8Array(4);
+    let focus: [number, number] = [0, 0];
+
+    const t0 = performance.now();
+    let introT0: number | null = null;
+    let lastMove = -1e9;
+    let inside = false, overNav = false;
+    let ptr: { x: number; y: number; dx: number; dy: number } | null = null;
+    let shock: [number, number, number] = [-1e4, -1e4, -100];
+    const lens = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, s: 0, sv: 0 };
+    let lastScrollY = window.scrollY;
+
+    const build = () => {
+      if (!img) return;
+      const r = host.getBoundingClientRect();
+      W = Math.max(240, Math.round(r.width));
+      H = Math.max(200, Math.round(r.height));
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      canvas.style.width = W + "px";
+      canvas.style.height = H + "px";
+
+      const isMobile = W < 760;
+      const wide = W > H * 1.15;
+
+      // Sample luminance at 1x CSS resolution
+      const d = document.createElement("canvas");
+      d.width = Math.ceil(W);
+      d.height = Math.ceil(H);
+      const dc = d.getContext("2d")!;
+      drawSubjectOn(dc, img, d.width, d.height, wide, isMobile);
+
+      let data: Uint8ClampedArray;
+      try {
+        data = dc.getImageData(0, 0, d.width, d.height).data;
+      } catch {
+        return;
+      }
+      const dw = d.width, dh = d.height;
+      const sampleLum = (x: number, y: number) => {
+        const ix = clamp(x | 0, 0, dw - 1);
+        const iy = clamp(y | 0, 0, dh - 1);
+        const o = 4 * (iy * dw + ix);
+        const raw = (0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]) / 255;
+        return clamp((raw - 0.03) * 1.25, 0, 1);
+      };
+
+      // Deterministic PRNG (same LCG as Askane)
+      let seed = 7;
+      const rand = () => {
+        seed = (1664525 * seed + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const pts: number[] = [];
+      gg = 6.5 * (isMobile ? 1.25 : 1);
+      gb = 2.4 * (isMobile ? 1.35 : 1);
+
+      // Background grid dots
+      for (let y = gg / 2; y < H; y += gg) {
+        for (let x = gg / 2; x < W; x += gg) {
+          if (sampleLum(x, y) <= 0.07) {
+            pts.push(x, y, 0, rand(), 0);
+          }
+        }
+      }
+      // Bust stipple grid dots
+      for (let y = gb / 2; y < H; y += gb) {
+        for (let x = gb / 2; x < W; x += gb) {
+          const l = sampleLum(x, y);
+          if (l > 0.07) {
+            pts.push(x, y, l, rand(), 1);
+          }
+        }
+      }
+
+      nPts = pts.length / 5;
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STATIC_DRAW);
+
+      // High-res sharp texture for inside the 3D refractive glass sphere (NO guide lines)
+      const sharp = document.createElement("canvas");
+      sharp.width = canvas.width;
+      sharp.height = canvas.height;
+      const sc = sharp.getContext("2d")!;
+      drawSubjectOn(sc, img, sharp.width, sharp.height, wide, isMobile);
+      sc.globalCompositeOperation = "multiply";
+      sc.fillStyle = "#F3EDE7";
+      sc.fillRect(0, 0, sharp.width, sharp.height);
+      sc.globalCompositeOperation = "lighten";
+      sc.fillStyle = "#0B0A0D";
+      sc.fillRect(0, 0, sharp.width, sharp.height);
+      sc.globalCompositeOperation = "source-over";
+
+      gl.bindTexture(gl.TEXTURE_2D, texS);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sharp);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      // Fluid velocity + heat field
+      FW = 160;
+      FH = Math.max(40, Math.round((160 * H) / W));
+      const cells = FW * FH;
+      fvx = new Float32Array(cells);
+      fvy = new Float32Array(cells);
+      fh = new Float32Array(cells);
+      tmp = new Float32Array(cells);
+      fbuf = new Uint8Array(cells * 4);
+
+      gl.bindTexture(gl.TEXTURE_2D, texF);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FW, FH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      focus = wide ? [W * 0.675, H * 0.37] : [W * 0.52, H * 0.34];
+      if (!lens.x) {
+        lens.x = lens.px = focus[0];
+        lens.y = lens.py = focus[1];
+      }
+    };
+
+    const injectFluid = (mx: number, my: number, dx: number, dy: number, strength = 1) => {
+      const sp = Math.hypot(dx, dy);
+      if (sp < 0.01) return;
+      const cw = W / FW, ch = H / FH;
+      const rad = 150 * clamp(I, 0.7, 1.4);
+      const sig = 60 * clamp(I, 0.7, 1.4);
+      const x0 = Math.max(0, Math.floor((mx - rad) / cw));
+      const x1 = Math.min(FW - 1, Math.ceil((mx + rad) / cw));
+      const y0 = Math.max(0, Math.floor((my - rad) / ch));
+      const y1 = Math.min(FH - 1, Math.ceil((my + rad) / ch));
+      for (let j = y0; j <= y1; j++) {
+        for (let i = x0; i <= x1; i++) {
+          const rx = (i + 0.5) * cw - mx;
+          const ry = (j + 0.5) * ch - my;
+          const dist = Math.hypot(rx, ry) + 0.01;
+          if (dist > rad) continue;
+          const w = Math.exp(-(dist * dist) / (2 * sig * sig)) * strength;
+          const idx = j * FW + i;
+          fvx[idx] += (0.55 * dx + (rx / dist) * sp * 0.45) * w;
+          fvy[idx] += (0.55 * dy + (ry / dist) * sp * 0.45) * w;
+          fh[idx] = Math.min(1, fh[idx] + w * Math.min(1, sp / 14) * 0.55);
+        }
+      }
+    };
+
+    const updateField = () => {
+      const cells = FW * FH;
+      for (let i = 0; i < cells; i++) {
+        fvx[i] *= 0.915;
+        fvy[i] *= 0.915;
+        fh[i] *= 0.955;
+      }
+      if (ptr && (ptr.dx || ptr.dy) && !overNav) {
+        injectFluid(ptr.x, ptr.y, ptr.dx, ptr.dy, clamp(I, 0.6, 1.6));
+        ptr.dx = 0;
+        ptr.dy = 0;
+      }
+      // Smooth 4-neighbor diffusion on velocity
+      for (const arr of [fvx, fvy]) {
+        for (let j = 0; j < FH; j++) {
+          for (let i = 0; i < FW; i++) {
+            const idx = j * FW + i;
+            const l = i > 0 ? arr[idx - 1] : arr[idx];
+            const r = i < FW - 1 ? arr[idx + 1] : arr[idx];
+            const u = j > 0 ? arr[idx - FW] : arr[idx];
+            const d = j < FH - 1 ? arr[idx + FW] : arr[idx];
+            tmp[idx] = 0.6 * arr[idx] + 0.1 * (l + r + u + d);
+          }
+        }
+        arr.set(tmp);
+      }
+      for (let i = 0; i < cells; i++) {
+        fbuf[4 * i] = 255 * clamp((fvx[i] / 42) * 0.5 + 0.5, 0, 1);
+        fbuf[4 * i + 1] = 255 * clamp((fvy[i] / 42) * 0.5 + 0.5, 0, 1);
+        fbuf[4 * i + 2] = 255 * clamp(fh[i], 0, 1);
+        fbuf[4 * i + 3] = 255;
+      }
+      gl.bindTexture(gl.TEXTURE_2D, texF);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FW, FH, gl.RGBA, gl.UNSIGNED_BYTE, fbuf);
+    };
+
+    const render = () => {
+      if (!img || !W || !H) return;
+      const now = performance.now();
+      const t = (now - t0) / 1000;
+      if (introT0 === null) introT0 = t;
+      const intro = reduce ? 1 : clamp((t - introT0) / 1.9, 0, 1);
+
+      const idle = now - lastMove > 2600;
+      const auto = !inside || idle;
+      let tx: number, ty: number, targetS: number;
+      if (ptr && !auto) {
+        tx = ptr.x;
+        ty = ptr.y;
+        targetS = overNav ? 0 : 1;
+      } else {
+        const scrollPhase = window.scrollY / Math.max(H, 600);
+        tx = focus[0] + 100 * Math.sin(0.45 * t + scrollPhase * 1.4);
+        ty = focus[1] + 80 * Math.sin(0.71 * t + 0.6 + scrollPhase * 1.8);
+        targetS = intro > 0.6 ? 1 : 0;
+      }
+      if (overNav) {
+        tx = lens.x;
+        ty = lens.y;
+        targetS = 0;
+      }
+
+      lens.px = lens.x;
+      lens.py = lens.y;
+      lens.x += (tx - lens.x) * 0.24;
+      lens.y += (ty - lens.y) * 0.24;
+      lens.vx = 0.7 * lens.vx + 0.3 * (lens.x - lens.px);
+      lens.vy = 0.7 * lens.vy + 0.3 * (lens.y - lens.py);
+      lens.sv += 0.16 * (targetS - lens.s);
+      lens.sv *= 0.7;
+      lens.s = clamp(lens.s + lens.sv, 0, 1.4);
+
+      updateField();
+
+      const rect = host.getBoundingClientRect();
+      const scroll = reduce ? 0 : clamp(-rect.top / Math.max(rect.height, 1), 0, 1);
+
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+      // 1. Draw particles
+      gl.useProgram(P.p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      const bindAttr = (name: string, size: number, off: number) => {
+        const loc = gl.getAttribLocation(P.p, name);
+        if (loc >= 0) {
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 20, off);
+        }
+      };
+      bindAttr("a_pos", 2, 0);
+      bindAttr("a_lum", 1, 8);
+      bindAttr("a_seed", 1, 12);
+      bindAttr("a_kind", 1, 16);
+
+      const u = P.u;
+      gl.uniform2f(u.u_res, W, H);
+      gl.uniform1f(u.u_dpr, dpr);
+      gl.uniform1f(u.u_time, reduce ? 0 : t);
+      gl.uniform1f(u.u_intro, intro);
+      gl.uniform1f(u.u_scroll, scroll);
+      gl.uniform1f(u.u_gb, gb);
+      gl.uniform1f(u.u_gg, gg);
+      gl.uniform3f(u.u_shock, shock[0], shock[1], shock[2]);
+      gl.uniform3f(u.u_c1, c1[0], c1[1], c1[2]);
+      gl.uniform3f(u.u_c2, c2[0], c2[1], c2[2]);
+      gl.uniform3f(u.u_ink, ink[0], ink[1], ink[2]);
+      gl.uniform2f(u.u_focus, focus[0], focus[1]);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texF);
+      gl.uniform1i(u.u_field, 0);
+      gl.drawArrays(gl.POINTS, 0, nPts);
+
+      // 2. Draw 3D refractive glass lens
+      gl.useProgram(Lp.p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, tri);
+      const ap = gl.getAttribLocation(Lp.p, "a_p");
+      gl.enableVertexAttribArray(ap);
+      gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+
+      const lu = Lp.u;
+      const lensScale = (W < 760 ? 0.72 : 1) * clamp(I, 0.75, 1.35);
+      const lensR = 118 * dpr * lensScale;
+      gl.uniform2f(lu.u_res, canvas.width, canvas.height);
+      gl.uniform1f(lu.u_dpr, dpr);
+      gl.uniform1f(lu.u_time, t);
+      gl.uniform1f(lu.u_mag, 1.12);
+      gl.uniform4f(lu.u_lens, lens.x * dpr, lens.y * dpr, lensR, lens.s * (1 - scroll));
+      gl.uniform2f(lu.u_vel, lens.vx * dpr, lens.vy * dpr);
+      gl.uniform3f(lu.u_c1, c1[0], c1[1], c1[2]);
+      gl.uniform3f(lu.u_c2, c2[0], c2[1], c2[2]);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, texS);
+      gl.uniform1i(lu.u_sharp, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      if (!alive || !visible || !img) return;
+      render();
+    };
+
+    const movePtr = (cx: number, cy: number) => {
+      const r = canvas.getBoundingClientRect();
+      const x = cx - r.left, y = cy - r.top;
+      inside = x >= -20 && x <= r.width + 20 && y >= -20 && y <= r.height + 20;
+      if (ptr) {
+        ptr.dx += x - ptr.x;
+        ptr.dy += y - ptr.y;
+        ptr.x = x;
+        ptr.y = y;
+      } else {
+        ptr = { x, y, dx: 0, dy: 0 };
+      }
+      lastMove = performance.now();
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      overNav = !!(e.target as HTMLElement | null)?.closest("header");
+      movePtr(e.clientX, e.clientY);
+    };
+    const onPointerLeave = () => {
+      inside = false;
+      ptr = null;
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest("a, button, input, select, textarea, header")) return;
+      const r = canvas.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      if (x >= 0 && x <= r.width && y >= 0 && y <= r.height) {
+        shock = [x, y, (performance.now() - t0) / 1000];
+        lens.sv += 0.35;
+      }
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const tc = e.touches[0];
+      if (!tc) return;
+      overNav = false;
+      movePtr(tc.clientX, tc.clientY);
+    };
+    const onScroll = () => {
+      const y = window.scrollY;
+      const dy = y - lastScrollY;
+      lastScrollY = y;
+      if ((coarse || Math.abs(dy) > 2) && W > 0 && H > 0) {
+        injectFluid(lens.x || focus[0], lens.y || focus[1], 0, -dy * 0.45, 0.7);
+      }
+    };
+
+    const ro = new ResizeObserver(build);
+    ro.observe(host);
+    const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting; }, { threshold: 0 });
+    io.observe(host);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    document.addEventListener("mouseleave", onPointerLeave);
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.decoding = "async";
+    image.onload = () => {
+      img = image;
+      build();
+      setReady(true);
+      if (!reduce) raf = requestAnimationFrame(loop);
+      else render();
+    };
+    image.onerror = () => {
+      const plain = new Image();
+      plain.onload = () => { img = plain; build(); setReady(true); if (!reduce) raf = requestAnimationFrame(loop); else render(); };
+      plain.src = src;
+    };
+    image.src = src;
+
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      io.disconnect();
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("mouseleave", onPointerLeave);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [src, effect, intensity, accent]);
+
+  // ---------------- 2D Canvas Effects (halftone, pixel, rgb, spotlight, float, none) ----------------
+  useEffect(() => {
+    if (effect === "screen") return;
     const canvas = canvasRef.current;
     const host = canvas?.parentElement;
     if (!canvas || !host) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
     const I = clamp(intensity || 1, 0.4, 2);
-    const [ar, ag, ab] = hexRgb(accent);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let W = 0, H = 0, dpr = 1, alive = true, visible = true, raf = 0, last = performance.now();
     let img: HTMLImageElement | null = null;
-    let base: HTMLCanvasElement | null = null;      // image drawn "cover" at canvas size
+    let base: HTMLCanvasElement | null = null;
     let tainted = false;
-    // effect caches
     let lum: Float32Array | null = null, cols = 0, rows = 0, cell = 8;
     let chan: HTMLCanvasElement[] = [];
     let gray: HTMLCanvasElement | null = null;
     let layer: HTMLCanvasElement | null = null;
     let small: HTMLCanvasElement | null = null;
-    let frames: HTMLCanvasElement[] = [], clean: HTMLCanvasElement | null = null;
-    let cleanData: Uint8ClampedArray | null = null, cleanW = 0, cleanH = 0;
-    const lensSize = 180;
-    const lensCanvas = document.createElement("canvas");
-    lensCanvas.width = lensSize; lensCanvas.height = lensSize;
-    const lensCtx = lensCanvas.getContext("2d")!;
-    const lensImg = lensCtx.createImageData(lensSize, lensSize);
-    let stars: { x: number; y: number; ph: number; sp: number }[] = [];
-    const coarse = window.matchMedia("(pointer: coarse)").matches;
 
-    const st = { px: 0.62, py: 0.45, tx: 0.62, ty: 0.45, vx: 0, vy: 0, e: 0, te: 0, t: 0, lastMove: -99999, lastY: window.scrollY, sy: window.scrollY, lens: 1, tLens: 1, inside: false, overNav: false };
-    const trail: { x: number; y: number; life: number; vx: number; vy: number }[] = [];
-    const ripples: { x: number; y: number; r: number; maxR: number; life: number }[] = [];
-
+    const st = { px: 0.62, py: 0.45, tx: 0.62, ty: 0.45, e: 0, te: 0, t: 0, lastMove: -99999, lastY: window.scrollY, sy: window.scrollY };
     const mk = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 
     const prepare = () => {
       if (!img || !W || !H) return;
       base = mk(W * dpr, H * dpr);
       const b = base.getContext("2d")!;
-      b.fillStyle = "#000";
-      b.fillRect(0, 0, base.width, base.height);
-      const wide = W > H * 1.15;
-      if (wide) {
-        // Desktop full-width canvas: place the subject on the right side so the mouse lens can travel across 100% of the hero
-        const zoneW = base.width * 0.56;
-        const s = Math.max(zoneW / img.naturalWidth, (base.height * 1.06) / img.naturalHeight);
-        const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-        const dx = base.width - dw * 0.94;
-        const dy = base.height - dh > 0 ? 0 : (base.height - dh) * 0.12;
-        b.drawImage(img, dx, dy, dw, dh);
-        // Soft fade on the left edge of the subject so even non-black uploaded images blend seamlessly into the hero
-        const fade = b.createLinearGradient(dx, 0, dx + dw * 0.28, 0);
-        fade.addColorStop(0, "rgba(0,0,0,1)");
-        fade.addColorStop(1, "rgba(0,0,0,0)");
-        b.fillStyle = fade;
-        b.fillRect(0, 0, dx + dw * 0.28, base.height);
-      } else {
-        // Mobile portrait or square admin preview
-        const targetH = W < 600 ? base.height * 0.66 : base.height;
-        const s = Math.max(base.width / img.naturalWidth, targetH / img.naturalHeight);
-        const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-        b.drawImage(img, (base.width - dw) / 2, 0, dw, dh);
-        if (W < 600) {
-          const fade = b.createLinearGradient(0, targetH * 0.55, 0, targetH * 1.05);
-          fade.addColorStop(0, "rgba(0,0,0,0)");
-          fade.addColorStop(1, "rgba(0,0,0,1)");
-          b.fillStyle = fade;
-          b.fillRect(0, targetH * 0.55, base.width, base.height);
-        }
-      }
+      drawSubjectOn(b, img, base.width, base.height, W > H * 1.15, W < 600);
       tainted = false;
       try {
-        if (effect === "screen") {
-          const bw = base.width, bh = base.height;
-          const cp = Math.max(2, Math.round(2 * dpr));
-          const cx = Math.ceil(bw / cp), cy = Math.ceil(bh / cp);
-          const sm = mk(cx, cy); const sc = sm.getContext("2d")!;
-          sc.drawImage(base, 0, 0, cx, cy);
-          const sd = sc.getImageData(0, 0, cx, cy).data;
-          const vals = new Float32Array(cx * cy);
-          for (let k = 0; k < vals.length; k++) {
-            let v = (0.2126 * sd[k * 4] + 0.7152 * sd[k * 4 + 1] + 0.0722 * sd[k * 4 + 2]) / 255;
-            v = clamp((v - 0.07) * 1.48, 0, 1); vals[k] = Math.pow(v, 1.32);
-          }
-          const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-          // Single crisp, steady 1-bit stipple frame (no harsh strobing — smooth life comes from stardust, trail & ripples)
-          frames = [0].map((fi) => {
-            const c = mk(bw, bh); const cc = c.getContext("2d")!;
-            const out = cc.createImageData(bw, bh); const od = out.data;
-            for (let j = 0; j < cy; j++) {
-              for (let i = 0; i < cx; i++) {
-                const v = vals[j * cx + i];
-                const n = hash(i + fi * 977, j + fi * 131);
-                const on = v > 0.06 ? v > n * 0.96 : n > 0.9965;      // dark area: only sparse specks
-                if (!on) continue;
-                const br = 0.82 + 0.18 * hash(j + fi * 31, i * 7);
-                const rr = 255 * br, gg = 241 * br, bb = 232 * br;
-                for (let yy = 0; yy < cp; yy++) {
-                  const y = j * cp + yy; if (y >= bh) break;
-                  for (let xx = 0; xx < cp; xx++) {
-                    const x = i * cp + xx; if (x >= bw) break;
-                    const f = (xx === cp - 1 || yy === cp - 1) && cp > 2 ? 0.55 : 1;
-                    const o = (y * bw + x) * 4;
-                    od[o] = rr * f; od[o + 1] = gg * f; od[o + 2] = bb * f; od[o + 3] = 255;
-                  }
-                }
-              }
-            }
-            cc.putImageData(out, 0, 0); return c;
-          });
-          // smooth, high-contrast version shown inside the lens
-          const data = b.getImageData(0, 0, bw, bh);
-          clean = mk(bw, bh); const clc = clean.getContext("2d")!;
-          const co = clc.createImageData(bw, bh);
-          for (let i = 0; i < data.data.length; i += 4) {
-            let v = (0.2126 * data.data[i] + 0.7152 * data.data[i + 1] + 0.0722 * data.data[i + 2]) / 255;
-            v = Math.pow(clamp((v - 0.02) * 1.72, 0, 1), 0.9) * 255;
-            co.data[i] = v; co.data[i + 1] = v * 0.985; co.data[i + 2] = v * 0.97; co.data[i + 3] = 255;
-          }
-          clc.putImageData(co, 0, 0);
-          cleanData = co.data; cleanW = bw; cleanH = bh;
-          stars = Array.from({ length: 150 }, (_, k) => ({ x: hash(k, 1.3) * W, y: hash(k, 7.1) * H, ph: hash(k, 3.3) * 6.28, sp: 0.6 + hash(k, 9.9) * 2.2 }));
-        } else if (effect === "halftone") {
+        if (effect === "halftone") {
           cell = W < 600 ? 7 : 8;
           cols = Math.ceil(W / cell); rows = Math.ceil(H / cell);
           const sm = mk(cols, rows); const sc = sm.getContext("2d")!;
@@ -184,7 +769,7 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
           layer = mk(base.width, base.height);
         } else if (effect === "pixel") {
           small = mk(60, 60);
-          b.getImageData(0, 0, 1, 1); // taint check not required for drawing, but keeps behaviour consistent
+          b.getImageData(0, 0, 1, 1);
         }
       } catch { tainted = true; }
     };
@@ -200,7 +785,6 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       if (reduce) frame(0);
     };
 
-    // ---------- renderers (all draw in CSS px; ctx is scaled by dpr) ----------
     const coverDraw = (scale = 1, ox = 0, oy = 0, alpha = 1) => {
       if (!img) return;
       const s = Math.max(W / img.naturalWidth, H / img.naturalHeight) * scale;
@@ -208,190 +792,6 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       ctx.globalAlpha = alpha;
       ctx.drawImage(img, (W - dw) / 2 + ox, (H - dh > 0 ? 0 : (H - dh) * 0.35) + oy - (scale - 1) * dh * 0.1, dw, dh);
       ctx.globalAlpha = 1;
-    };
-
-    const rScreen = () => {
-      if (!frames.length || !clean) return;
-      const sy = clamp(st.sy, 0, 700);
-      const ox = (st.px - 0.5) * -14 * I, oy = (st.py - 0.5) * -10 * I - sy * 0.05;
-      // 1. Steady, razor-sharp stippled statue (zero harsh flicker)
-      ctx.drawImage(frames[0], -10 + ox, -10 + oy, W + 20, H + 20);
-
-      // 2. Soft, slow-breathing ambient stardust
-      ctx.fillStyle = "#ffffff";
-      for (let i = 0; i < stars.length; i++) {
-        const s = stars[i];
-        const a = 0.06 + 0.34 * Math.pow(0.5 + 0.5 * Math.sin(st.t * s.sp * 0.45 + s.ph), 2);
-        const sx = (s.x + Math.sin(st.t * 0.14 + s.ph) * 4 + ox * 0.4 + W) % W;
-        const sy2 = (s.y + Math.cos(st.t * 0.12 + s.ph) * 4 + oy * 0.4 + H) % H;
-        ctx.globalAlpha = a;
-        ctx.fillRect(sx, sy2, 1.4, 1.4);
-      }
-      ctx.globalAlpha = 1;
-
-      // 3. Colored dotted mouse trail + expanding click shockwave rings (uses admin trailColor)
-      const step = W < 600 ? 11 : 9;
-      if (trail.length || ripples.length) {
-        let minX = W, maxX = 0, minY = H, maxY = 0;
-        const padT = 175 * I;
-        for (let i = 0; i < trail.length; i++) {
-          const p = trail[i];
-          if (p.x - padT < minX) minX = p.x - padT;
-          if (p.x + padT > maxX) maxX = p.x + padT;
-          if (p.y - padT < minY) minY = p.y - padT;
-          if (p.y + padT > maxY) maxY = p.y + padT;
-        }
-        for (let i = 0; i < ripples.length; i++) {
-          const rp = ripples[i];
-          const rr = rp.r + 95;
-          if (rp.x - rr < minX) minX = rp.x - rr;
-          if (rp.x + rr > maxX) maxX = rp.x + rr;
-          if (rp.y - rr < minY) minY = rp.y - rr;
-          if (rp.y + rr > maxY) maxY = rp.y + rr;
-        }
-        const x0 = Math.max(0, Math.floor(minX / step) * step);
-        const x1 = Math.min(W, Math.ceil(maxX / step) * step);
-        const y0 = Math.max(0, Math.floor(minY / step) * step);
-        const y1 = Math.min(H, Math.ceil(maxY / step) * step);
-
-        for (let gy = y0; gy <= y1; gy += step) {
-          for (let gx = x0; gx <= x1; gx += step) {
-            let energy = 0, dispX = 0, dispY = 0;
-            // trail influence
-            for (let i = 0; i < trail.length; i++) {
-              const p = trail[i];
-              const dx = gx - p.x, dy = gy - p.y;
-              const d2 = dx * dx + dy * dy;
-              const rad = (75 + 75 * p.life) * I;
-              if (d2 < rad * rad) {
-                const dist = Math.sqrt(d2);
-                const w = (1 - dist / rad);
-                const f = w * w * p.life * 0.95;
-                if (f > energy) energy = f;
-                if (dist > 0.1) {
-                  dispX += (dx / dist) * f * 10 + p.vx * f * 0.18;
-                  dispY += (dy / dist) * f * 10 + p.vy * f * 0.18;
-                }
-              }
-            }
-            // click shockwave ripple influence
-            for (let i = 0; i < ripples.length; i++) {
-              const rp = ripples[i];
-              const dx = gx - rp.x, dy = gy - rp.y;
-              const dist = Math.hypot(dx, dy);
-              const band = 72 * I;
-              const diff = Math.abs(dist - rp.r);
-              if (diff < band) {
-                const w = Math.cos((diff / band) * 1.5708);
-                const f = w * w * rp.life * 1.15;
-                if (f > energy) energy = f;
-                if (dist > 0.1) {
-                  dispX += (dx / dist) * f * 16;
-                  dispY += (dy / dist) * f * 16;
-                }
-              }
-            }
-            if (energy > 0.04) {
-              const sz = 1.6 + Math.min(2.2, energy * 1.9);
-              ctx.fillStyle = `rgba(${ar},${ag},${ab},${Math.min(0.95, energy)})`;
-              ctx.fillRect(gx + dispX, gy + dispY, sz, sz);
-            }
-          }
-        }
-      }
-
-      // 4. Askane-style 3D refractive glass sphere (smaller, spherical fisheye distortion + prismatic rim CA)
-      const showLens = st.lens;
-      if (showLens > 0.01 && cleanData && cleanW > 0 && cleanH > 0) {
-        const cx = st.px * W, cy = st.py * H;
-        const baseR = clamp(Math.min(W, H) * 0.155, 72, 122) * I;
-        const R = baseR * (0.25 + 0.75 * showLens);
-        const speed = Math.hypot(st.vx, st.vy);
-        const angle = Math.atan2(st.vy, st.vx);
-        const stretch = clamp(speed * 0.008, 0, 0.2);
-        const sx = 1 + stretch, syScale = 1 / Math.sqrt(sx);
-
-        // Render genuine spherical glass refraction + edge chromatic aberration into lensCanvas
-        const out = lensImg.data;
-        const half = lensSize * 0.5;
-        const invHalf = 1 / half;
-        const scaleX = cleanW / (W + 20), scaleY = cleanH / (H + 20);
-        const baseCx = (cx - (-10 + ox)) * scaleX;
-        const baseCy = (cy - (-10 + oy)) * scaleY;
-        const radSrcX = R * scaleX, radSrcY = R * scaleY;
-
-        for (let py = 0; py < lensSize; py++) {
-          const ny = (py - half + 0.5) * invHalf;
-          const ny2 = ny * ny;
-          for (let px = 0; px < lensSize; px++) {
-            const nx = (px - half + 0.5) * invHalf;
-            const r2 = nx * nx + ny2;
-            const o = (py * lensSize + px) * 4;
-            if (r2 > 1) {
-              out[o + 3] = 0;
-              continue;
-            }
-            // Spherical glass lens distortion: sharp magnified center, curved fisheye bend near rim
-            const r4 = r2 * r2;
-            const k = 0.72 + 0.58 * r4;
-            // Prismatic chromatic aberration only along curved outer edges
-            const ca = r2 * Math.sqrt(r2) * 0.16 * I;
-            const kR = k * (1 + ca), kG = k, kB = k * (1 - ca);
-
-            const sample = (kf: number, ch: number) => {
-              const sxp = Math.round(baseCx + nx * radSrcX * kf);
-              const syp = Math.round(baseCy + ny * radSrcY * kf);
-              if (sxp < 0 || sxp >= cleanW || syp < 0 || syp >= cleanH) return 10;
-              return cleanData![(syp * cleanW + sxp) * 4 + ch];
-            };
-
-            const edgeShade = 1 - 0.34 * r4;
-            const spec = Math.max(0, 1 - ((nx + 0.34) * (nx + 0.34) + (ny + 0.34) * (ny + 0.34)) * 3.8);
-            const gloss = spec * spec * 44;
-
-            out[o] = clamp(sample(kR, 0) * edgeShade + gloss, 0, 255);
-            out[o + 1] = clamp(sample(kG, 1) * edgeShade + gloss, 0, 255);
-            out[o + 2] = clamp(sample(kB, 2) * edgeShade + gloss, 0, 255);
-            out[o + 3] = Math.round(255 * showLens);
-          }
-        }
-        lensCtx.putImageData(lensImg, 0, 0);
-
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(angle);
-        ctx.scale(sx, syScale);
-        ctx.rotate(-angle);
-        ctx.translate(-cx, -cy);
-
-        ctx.beginPath();
-        ctx.arc(cx, cy, R, 0, Math.PI * 2);
-        ctx.clip();
-
-        ctx.drawImage(lensCanvas, cx - R, cy - R, R * 2, R * 2);
-
-        ctx.restore();
-
-        // Crisp gradient lens rim
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(angle);
-        ctx.scale(sx, syScale);
-        ctx.rotate(-angle);
-        ctx.translate(-cx, -cy);
-        const rim = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
-        rim.addColorStop(0, "rgba(255, 255, 255, 0.35)");
-        rim.addColorStop(0.55, `rgba(${ar},${ag},${ab},0.8)`);
-        rim.addColorStop(1, `rgba(${ar},${ag},${ab},0.95)`);
-        ctx.strokeStyle = rim;
-        ctx.globalAlpha = showLens;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(cx, cy, R, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-        ctx.globalAlpha = 1;
-      }
     };
 
     const rHalftone = () => {
@@ -466,7 +866,7 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       lc.fillStyle = g; lc.fillRect(0, 0, layer.width, layer.height);
       ctx.drawImage(layer, 0, 0, W, H);
       ctx.globalCompositeOperation = "lighter";
-      const g2 = ctx.createRadialGradient(st.px * W, st.py * H, 0, st.px * W, st.py * H, R / dpr * 0.8);
+      const g2 = ctx.createRadialGradient(st.px * W, st.py * H, 0, st.px * W, st.py * H, (R / dpr) * 0.8);
       g2.addColorStop(0, accent + "40"); g2.addColorStop(1, accent + "00");
       ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = "source-over";
@@ -479,9 +879,9 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       ctx.save();
       ctx.translate(W / 2, H / 2); ctx.rotate((st.px - 0.5) * 0.035 * I); ctx.translate(-W / 2, -H / 2);
       ctx.globalCompositeOperation = "lighter";
-      coverDraw(1.2, -ox * 1.6, -oy * 1.6, 0.16);                // depth halo
+      coverDraw(1.2, -ox * 1.6, -oy * 1.6, 0.16);
       ctx.globalCompositeOperation = "source-over";
-      coverDraw(1.1 + st.e * 0.03, ox, oy, 1);                  // main layer
+      coverDraw(1.1 + st.e * 0.03, ox, oy, 1);
       ctx.restore();
       ctx.globalCompositeOperation = "soft-light";
       const g = ctx.createRadialGradient(st.px * W, st.py * H, 0, st.px * W, st.py * H, Math.max(W, H) * 0.55);
@@ -494,40 +894,17 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       st.t += dt;
       const sinceMove = performance.now() - st.lastMove;
       const phase = st.sy / Math.max(H, 600);
-      if (sinceMove > 1800) {            // idle / touch-scroll drift: scrolling moves the effect up & down
+      if (sinceMove > 1800) {
         st.tx = 0.55 + 0.28 * Math.cos(phase * 2.4 + st.t * 0.35);
         st.ty = 0.5 + 0.34 * Math.sin(phase * 3.2 + st.t * 0.45);
       }
-      const prevPx = st.px, prevPy = st.py;
       st.px += (st.tx - st.px) * 0.1; st.py += (st.ty - st.py) * 0.1;
-      const nvx = (st.px - prevPx) * W, nvy = (st.py - prevPy) * H;
-      st.vx += (nvx - st.vx) * 0.22; st.vy += (nvy - st.vy) * 0.22;
       st.e += (st.te - st.e) * 0.14; st.te *= 0.93;
-      // Add smooth trail point when moving
-      const moveSpd = Math.hypot(nvx, nvy);
-      if (!st.overNav && moveSpd > 1.2 && W > 0 && H > 0) {
-        trail.push({ x: st.px * W, y: st.py * H, life: 1, vx: st.vx, vy: st.vy });
-        if (trail.length > 26) trail.shift();
-      }
-      for (let i = trail.length - 1; i >= 0; i--) {
-        trail[i].life -= dt * 1.45;
-        if (trail[i].life <= 0) trail.splice(i, 1);
-      }
-      for (let i = ripples.length - 1; i >= 0; i--) {
-        const rp = ripples[i];
-        rp.r += dt * (420 + 180 * I);
-        rp.life = Math.max(0, 1 - rp.r / rp.maxR);
-        if (rp.life <= 0) ripples.splice(i, 1);
-      }
-      // Hide lens when hovering the top menu; show over hero, during scroll/touch, or gently drifting when idle
-      st.tLens = st.overNav ? 0 : (st.inside || coarse || sinceMove > 1800 || st.e > 0.05 ? 1 : 0);
-      st.lens += (st.tLens - st.lens) * 0.16;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       if (!img) return;
       if (tainted || effect === "none") { coverDraw(1.04, (st.px - 0.5) * -14, -clamp(st.sy, 0, 600) * 0.06); return; }
       switch (effect) {
-        case "screen": rScreen(); break;
         case "halftone": rHalftone(); break;
         case "pixel": rPixel(); break;
         case "rgb": rRgb(); break;
@@ -544,35 +921,22 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       frame(dt);
     };
 
-    // ---------- input ----------
     const rel = (cx: number, cy: number) => {
       const r = canvas.getBoundingClientRect();
-      const nx = (cx - r.left) / r.width, ny = (cy - r.top) / r.height;
-      st.inside = nx >= -0.05 && nx <= 1.05 && ny >= -0.05 && ny <= 1.05;
-      st.tx = clamp(nx, -0.1, 1.1); st.ty = clamp(ny, -0.1, 1.1);
+      st.tx = clamp((cx - r.left) / r.width, -0.1, 1.1);
+      st.ty = clamp((cy - r.top) / r.height, -0.1, 1.1);
       st.lastMove = performance.now();
     };
     let lx = 0, ly = 0;
     const onPointer = (e: PointerEvent) => {
-      st.overNav = !!(e.target as HTMLElement | null)?.closest("header");
       rel(e.clientX, e.clientY);
-      if (!st.overNav) st.te = Math.min(1, st.te + Math.hypot(e.clientX - lx, e.clientY - ly) * 0.012);
+      st.te = Math.min(1, st.te + Math.hypot(e.clientX - lx, e.clientY - ly) * 0.012);
       lx = e.clientX; ly = e.clientY;
     };
     const onTouch = (e: TouchEvent) => {
       const t = e.touches[0]; if (!t) return;
       rel(t.clientX, t.clientY);
       st.te = Math.min(1, st.te + Math.hypot(t.clientX - lx, t.clientY - ly) * 0.02); lx = t.clientX; ly = t.clientY;
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if ((e.target as HTMLElement | null)?.closest("a, button, input, select, textarea, header")) return;
-      const r = canvas.getBoundingClientRect();
-      const x = e.clientX - r.left, y = e.clientY - r.top;
-      if (x >= 0 && x <= r.width && y >= 0 && y <= r.height) {
-        ripples.push({ x, y, r: 24, maxR: Math.max(W, H) * 0.58, life: 1 });
-        if (ripples.length > 5) ripples.shift();
-        st.te = 1;
-      }
     };
     const onScroll = () => {
       const y = window.scrollY; const d = Math.abs(y - st.lastY);
@@ -582,7 +946,6 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
     const ro = new ResizeObserver(resize); ro.observe(host);
     const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting; }, { threshold: 0 }); io.observe(host);
     window.addEventListener("pointermove", onPointer, { passive: true });
-    window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("touchmove", onTouch, { passive: true });
     window.addEventListener("touchstart", onTouch, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -590,18 +953,18 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
     const image = new Image();
     image.crossOrigin = "anonymous"; image.decoding = "async";
     image.onload = () => { img = image; resize(); setReady(true); if (!reduce) raf = requestAnimationFrame(loop); else frame(0); };
-    image.onerror = () => { // retry without CORS so at least the plain image shows
+    image.onerror = () => {
       const plain = new Image(); plain.onload = () => { img = plain; tainted = true; resize(); setReady(true); if (!reduce) raf = requestAnimationFrame(loop); else frame(0); }; plain.src = src;
     };
     image.src = src;
 
     return () => {
       alive = false; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
-      window.removeEventListener("pointermove", onPointer); window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointer);
       window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("touchstart", onTouch); window.removeEventListener("scroll", onScroll);
     };
   }, [src, effect, intensity, accent]);
 
-  return <canvas ref={canvasRef} className={`herofx ${ready ? "ready" : ""} ${className}`} aria-hidden />;
+  return <canvas key={effect === "screen" ? "gl" : "2d"} ref={canvasRef} className={`herofx ${ready ? "ready" : ""} ${className}`} aria-hidden />;
 }
