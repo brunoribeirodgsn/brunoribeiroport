@@ -7,6 +7,7 @@ import type { PortfolioContent, Project } from "../lib/content";
 import { serviceEn } from "../lib/i18n";
 import { getToolDefinition } from "./ToolLogo";
 import { SiteFooter, SiteHeader, useLang } from "./Chrome";
+import { HeroFx } from "./HeroFx";
 
 export const isDirectVideo = (url?: string) => !!url && /\.(mp4|webm|ogg)(\?.*)?$/i.test(url);
 
@@ -113,11 +114,12 @@ function ContactForm({ content }: { content: PortfolioContent }) {
 export function PortfolioSite({ content }: { content: PortfolioContent }) {
   const { t, lang } = useLang();
   const [reel, setReel] = useState(false);
-  const [reelOk, setReelOk] = useState(true);
+  const [reelOk, setReelOk] = useState(false);
   const heroRef = useRef<HTMLElement>(null);
   const visible = (id: string) => !content.hiddenSections.includes(id);
 
   useEffect(() => {
+    fetch("/reel.mp4", { method: "HEAD" }).then((r) => setReelOk(r.ok && (r.headers.get("content-type") ?? "").startsWith("video"))).catch(() => {});
     fetch("/api/views", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: window.location.pathname }) }).catch(() => {});
     const el = heroRef.current; if (!el) return;
     let raf = 0;
@@ -133,11 +135,9 @@ export function PortfolioSite({ content }: { content: PortfolioContent }) {
     <SiteHeader brand={content.brand} />
 
     <section className="hero" id="inicio" ref={heroRef}>
-      <div className="hero-bg">
-        <div className="mesh" />
-        {reelOk && <video src="/reel.mp4" autoPlay muted loop playsInline onError={() => setReelOk(false)} />}
-        <div className="shade" />
-      </div>
+      <div className="hero-bg"><div className="mesh" /></div>
+      <div className="hero-fx"><HeroFx src={content.hero.image} effect={content.hero.effect} intensity={content.hero.effectIntensity} accent="#d4ff3f" /></div>
+      <div className="hero-copy">
       <div className="hero-top">
         <span className="chip"><i className="dot" />{t.available}</span>
         <span className="mono hero-kicker">{t.hero.kicker}</span>
@@ -152,8 +152,9 @@ export function PortfolioSite({ content }: { content: PortfolioContent }) {
           {reelOk && <button className="pill-cta solid" onClick={() => setReel(true)} data-magnetic data-cursor="Play"><Play size={14} fill="currentColor" />{t.hero.reel}</button>}
           <Link href="/#contato" className="pill-cta" data-magnetic>{t.hero.start}<ArrowUpRight size={15} /></Link>
         </div>
-        <span className="mono scroll-hint">{t.hero.scroll} ↓</span>
       </div>
+      </div>
+      <span className="mono scroll-hint">{t.hero.scroll} ↓</span>
     </section>
 
     <div className="marquee" aria-hidden><div>{marquee.map((m, i) => <span key={i}>{m}<b>✦</b></span>)}</div></div>
