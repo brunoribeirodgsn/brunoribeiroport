@@ -17,7 +17,7 @@ export type Typography = {
 export type PortfolioContent = {
   brand: { name: string; suffix: string; accent: string; instagram: string; headerCta: string; footer: string };
   navigation: { label: string; href: string }[];
-  hero: { eyebrow: string; title: string; accentTitle: string; description: string; primaryCta: string; secondaryCta: string; image: string; effect: string; effectIntensity: number };
+  hero: { eyebrow: string; title: string; accentTitle: string; description: string; primaryCta: string; secondaryCta: string; image: string; effect: string; effectIntensity: number; trailColor: string };
   stats: { value: string; label: string }[]; tools: string[]; clients: Client[];
   services: Service[]; projects: Project[]; testimonials: Testimonial[];
   headings: {
@@ -37,7 +37,7 @@ const projectArt = (title: string, color: string, motif: string) => `data:image/
 export const defaultContent: PortfolioContent = {
   brand: { name: "BRUNO", suffix: ".", accent: "#12d8f4", instagram: "@brunoribeirodgsn", headerCta: "VAMOS CONVERSAR", footer: "© 2026 Bruno Ribeiro. Todos os direitos reservados." },
   navigation: [{ label: "Início", href: "#inicio" }, { label: "Serviços", href: "#servicos" }, { label: "Projetos", href: "#projetos" }, { label: "Depoimentos", href: "#depoimentos" }, { label: "Contato", href: "#contato" }],
-  hero: { eyebrow: "OLÁ, EU SOU BRUNO", title: "DESIGNER &", accentTitle: "WEB DESIGNER", description: "Transformo ideias em experiências digitais memoráveis. Design estratégico, interfaces interativas e sites que geram resultados reais.", primaryCta: "VER PROJETOS", secondaryCta: "VAMOS CONVERSAR", image: "/hero-bust.jpg", effect: "screen", effectIntensity: 1 },
+  hero: { eyebrow: "OLÁ, EU SOU BRUNO", title: "DESIGNER &", accentTitle: "WEB DESIGNER", description: "Transformo ideias em experiências digitais memoráveis. Design estratégico, interfaces interativas e sites que geram resultados reais.", primaryCta: "VER PROJETOS", secondaryCta: "VAMOS CONVERSAR", image: "/hero-bust.jpg", effect: "screen", effectIntensity: 1, trailColor: "#ff6b2c" },
   stats: [{ value: "10+", label: "ANOS DE EXPERIÊNCIA" }, { value: "150+", label: "CLIENTES ATENDIDOS" }, { value: "250+", label: "PROJETOS ENTREGUES" }],
   tools: ["Ps", "Ai", "Figma", "Xd", "Webflow", "React", "Next.js", "TypeScript", "Sass", "Vercel"],
   clients: ["AURORA", "NEXORA", "VERTEX", "LUMEN", "INÖVVA", "CREATIVA", "FLOWING"].map((name, index) => ({ id: `cliente-${index + 1}`, name, logo: "" })),

@@ -143,7 +143,7 @@ export function PortfolioSite({ content }: { content: PortfolioContent }) {
 
     <section className="hx" id="inicio" ref={heroRef}>
       <div className="hx-bg"><div className="mesh" /></div>
-      <div className="hx-fx"><HeroFx src={content.hero.image} effect={content.hero.effect} intensity={content.hero.effectIntensity} accent="#ff6b2c" /></div>
+      <div className="hx-fx"><HeroFx src={content.hero.image} effect={content.hero.effect} intensity={content.hero.effectIntensity} accent={content.hero.trailColor || "#ff6b2c"} /></div>
       <div className="hx-copy">
         <span className="hero-eyebrow">{heroEyebrow}</span>
         <h1 className="hero-title" aria-label={`${heroTitleLines.join(" ")} ${heroAccent}`}>

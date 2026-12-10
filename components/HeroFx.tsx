@@ -17,6 +17,12 @@ type Props = { src: string; effect?: string; intensity?: number; accent?: string
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const hexRgb = (hex: string): [number, number, number] => {
+  const m = hex.replace("#", "").trim();
+  const s = m.length === 3 ? m.split("").map((c) => c + c).join("") : m;
+  const n = parseInt(s, 16);
+  return Number.isFinite(n) && s.length === 6 ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [255, 107, 44];
+};
 
 /**
  * Canvas hero image with 5 interactive effects.
@@ -34,6 +40,7 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const I = clamp(intensity || 1, 0.4, 2);
+    const [ar, ag, ab] = hexRgb(accent);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let W = 0, H = 0, dpr = 1, alive = true, visible = true, raf = 0, last = performance.now();
@@ -50,7 +57,9 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
     let stars: { x: number; y: number; ph: number; sp: number }[] = [];
     const coarse = window.matchMedia("(pointer: coarse)").matches;
 
-    const st = { px: 0.62, py: 0.45, tx: 0.62, ty: 0.45, e: 0, te: 0, t: 0, lastMove: -99999, lastY: window.scrollY, sy: window.scrollY, lens: 1, tLens: 1, inside: false };
+    const st = { px: 0.62, py: 0.45, tx: 0.62, ty: 0.45, vx: 0, vy: 0, e: 0, te: 0, t: 0, lastMove: -99999, lastY: window.scrollY, sy: window.scrollY, lens: 1, tLens: 1, inside: false };
+    const trail: { x: number; y: number; life: number; vx: number; vy: number }[] = [];
+    const ripples: { x: number; y: number; r: number; maxR: number; life: number }[] = [];
 
     const mk = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 
@@ -104,8 +113,8 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
             v = clamp((v - 0.07) * 1.48, 0, 1); vals[k] = Math.pow(v, 1.32);
           }
           const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-          // 3 different 1-bit dither "takes" of the same picture; cycling them makes the dots boil/shimmer.
-          frames = [0, 1, 2].map((fi) => {
+          // Single crisp, steady 1-bit stipple frame (no harsh strobing — smooth life comes from stardust, trail & ripples)
+          frames = [0].map((fi) => {
             const c = mk(bw, bh); const cc = c.getContext("2d")!;
             const out = cc.createImageData(bw, bh); const od = out.data;
             for (let j = 0; j < cy; j++) {
@@ -198,36 +207,116 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       if (!frames.length || !clean) return;
       const sy = clamp(st.sy, 0, 700);
       const ox = (st.px - 0.5) * -14 * I, oy = (st.py - 0.5) * -10 * I - sy * 0.05;
-      // 1. Living dithered statue: cycle between the 3 stipple takes (~7 fps) so dots breathe & shimmer
-      const fi = reduce ? 0 : Math.floor(st.t * (6.5 + st.e * 8)) % frames.length;
-      ctx.drawImage(frames[fi], -10 + ox, -10 + oy, W + 20, H + 20);
+      // 1. Steady, razor-sharp stippled statue (zero harsh flicker)
+      ctx.drawImage(frames[0], -10 + ox, -10 + oy, W + 20, H + 20);
 
-      // 2. Living ambient stardust / twinkling particles
+      // 2. Soft, slow-breathing ambient stardust
       ctx.fillStyle = "#ffffff";
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
-        const a = 0.12 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(st.t * s.sp + s.ph), 3);
-        const sx = (s.x + Math.sin(st.t * 0.25 + s.ph) * 6 + ox * 0.5 + W) % W;
-        const sy2 = (s.y + Math.cos(st.t * 0.2 + s.ph) * 6 + oy * 0.5 + H) % H;
+        const a = 0.06 + 0.34 * Math.pow(0.5 + 0.5 * Math.sin(st.t * s.sp * 0.45 + s.ph), 2);
+        const sx = (s.x + Math.sin(st.t * 0.14 + s.ph) * 4 + ox * 0.4 + W) % W;
+        const sy2 = (s.y + Math.cos(st.t * 0.12 + s.ph) * 4 + oy * 0.4 + H) % H;
         ctx.globalAlpha = a;
-        ctx.fillRect(sx, sy2, 1.5, 1.5);
+        ctx.fillRect(sx, sy2, 1.4, 1.4);
       }
       ctx.globalAlpha = 1;
 
-      // 3. Askane-style circular optical scanner lens revealing smooth statue + chromatic edge + crosshair
+      // 3. Colored dotted mouse trail + expanding click shockwave rings (uses admin trailColor)
+      const step = W < 600 ? 11 : 9;
+      if (trail.length || ripples.length) {
+        let minX = W, maxX = 0, minY = H, maxY = 0;
+        const padT = 175 * I;
+        for (let i = 0; i < trail.length; i++) {
+          const p = trail[i];
+          if (p.x - padT < minX) minX = p.x - padT;
+          if (p.x + padT > maxX) maxX = p.x + padT;
+          if (p.y - padT < minY) minY = p.y - padT;
+          if (p.y + padT > maxY) maxY = p.y + padT;
+        }
+        for (let i = 0; i < ripples.length; i++) {
+          const rp = ripples[i];
+          const rr = rp.r + 95;
+          if (rp.x - rr < minX) minX = rp.x - rr;
+          if (rp.x + rr > maxX) maxX = rp.x + rr;
+          if (rp.y - rr < minY) minY = rp.y - rr;
+          if (rp.y + rr > maxY) maxY = rp.y + rr;
+        }
+        const x0 = Math.max(0, Math.floor(minX / step) * step);
+        const x1 = Math.min(W, Math.ceil(maxX / step) * step);
+        const y0 = Math.max(0, Math.floor(minY / step) * step);
+        const y1 = Math.min(H, Math.ceil(maxY / step) * step);
+
+        for (let gy = y0; gy <= y1; gy += step) {
+          for (let gx = x0; gx <= x1; gx += step) {
+            let energy = 0, dispX = 0, dispY = 0;
+            // trail influence
+            for (let i = 0; i < trail.length; i++) {
+              const p = trail[i];
+              const dx = gx - p.x, dy = gy - p.y;
+              const d2 = dx * dx + dy * dy;
+              const rad = (75 + 75 * p.life) * I;
+              if (d2 < rad * rad) {
+                const dist = Math.sqrt(d2);
+                const w = (1 - dist / rad);
+                const f = w * w * p.life * 0.95;
+                if (f > energy) energy = f;
+                if (dist > 0.1) {
+                  dispX += (dx / dist) * f * 10 + p.vx * f * 0.18;
+                  dispY += (dy / dist) * f * 10 + p.vy * f * 0.18;
+                }
+              }
+            }
+            // click shockwave ripple influence
+            for (let i = 0; i < ripples.length; i++) {
+              const rp = ripples[i];
+              const dx = gx - rp.x, dy = gy - rp.y;
+              const dist = Math.hypot(dx, dy);
+              const band = 72 * I;
+              const diff = Math.abs(dist - rp.r);
+              if (diff < band) {
+                const w = Math.cos((diff / band) * 1.5708);
+                const f = w * w * rp.life * 1.15;
+                if (f > energy) energy = f;
+                if (dist > 0.1) {
+                  dispX += (dx / dist) * f * 16;
+                  dispY += (dy / dist) * f * 16;
+                }
+              }
+            }
+            if (energy > 0.04) {
+              const sz = 1.6 + Math.min(2.2, energy * 1.9);
+              ctx.fillStyle = `rgba(${ar},${ag},${ab},${Math.min(0.95, energy)})`;
+              ctx.fillRect(gx + dispX, gy + dispY, sz, sz);
+            }
+          }
+        }
+      }
+
+      // 4. Askane-style circular optical scanner lens (subtle elastic squish when moving fast)
       const showLens = st.lens;
       if (showLens > 0.01) {
         const cx = st.px * W, cy = st.py * H;
-        const baseR = clamp(Math.min(W, H) * 0.24, 95, 175) * I;
+        const baseR = clamp(Math.min(W, H) * 0.22, 90, 165) * I;
         const R = baseR * (0.35 + 0.65 * showLens);
+        const speed = Math.hypot(st.vx, st.vy);
+        const angle = Math.atan2(st.vy, st.vx);
+        const stretch = clamp(speed * 0.008, 0, 0.22);
+        const sx = 1 + stretch, syScale = 1 / Math.sqrt(sx);
         const zoom = 1.12;
 
         ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.scale(sx, syScale);
+        ctx.rotate(-angle);
+        ctx.translate(-cx, -cy);
+
         ctx.beginPath();
         ctx.arc(cx, cy, R, 0, Math.PI * 2);
         ctx.clip();
 
-        // dark lens interior
+        // dark glossy lens interior
         ctx.fillStyle = "#080808";
         ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
 
@@ -236,70 +325,77 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
         const dx = cx - (cx - (-10 + ox)) * zoom;
         const dy = cy - (cy - (-10 + oy)) * zoom;
 
-        // subtle chromatic aberration (RGB fringe) on the lens edges
         ctx.globalAlpha = 0.96 * showLens;
         ctx.drawImage(clean, dx, dy, dw, dh);
         ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = 0.22 * showLens;
+        ctx.globalAlpha = 0.2 * showLens;
         ctx.filter = "sepia(1) saturate(6) hue-rotate(-40deg)";
-        ctx.drawImage(clean, dx - 3.5 * I, dy - 1.5 * I, dw, dh);
+        ctx.drawImage(clean, dx - 3 * I, dy - 1.5 * I, dw, dh);
         ctx.filter = "sepia(1) saturate(6) hue-rotate(155deg)";
-        ctx.drawImage(clean, dx + 3.5 * I, dy + 1.5 * I, dw, dh);
+        ctx.drawImage(clean, dx + 3 * I, dy + 1.5 * I, dw, dh);
         ctx.filter = "none";
         ctx.globalCompositeOperation = "source-over";
 
-        // subtle glass vignette + top-left specular sheen
-        const vig = ctx.createRadialGradient(cx - R * 0.28, cy - R * 0.28, R * 0.1, cx, cy, R);
-        vig.addColorStop(0, "rgba(255,255,255,0.09)");
-        vig.addColorStop(0.65, "rgba(0,0,0,0)");
-        vig.addColorStop(1, "rgba(0,0,0,0.48)");
+        // 3D sphere glass highlight + inner shadow
+        const vig = ctx.createRadialGradient(cx - R * 0.32, cy - R * 0.32, R * 0.05, cx, cy, R);
+        vig.addColorStop(0, "rgba(255,255,255,0.18)");
+        vig.addColorStop(0.35, "rgba(255,255,255,0.03)");
+        vig.addColorStop(0.72, "rgba(0,0,0,0.08)");
+        vig.addColorStop(1, "rgba(0,0,0,0.55)");
         ctx.fillStyle = vig;
         ctx.globalAlpha = showLens;
         ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
 
-        // horizontal solid orange-red scanner line
-        ctx.strokeStyle = "rgba(255, 102, 54, 0.85)";
-        ctx.lineWidth = 1.5;
+        // horizontal solid scanner line
+        ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.78)`;
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(cx - R * 0.9, cy);
         ctx.lineTo(cx + R * 0.9, cy);
         ctx.stroke();
 
-        // vertical dashed orange-red scanner arc/line
+        // vertical dashed scanner arc
         ctx.save();
         ctx.setLineDash([5, 6]);
-        ctx.strokeStyle = "rgba(255, 102, 54, 0.85)";
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.78)`;
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.moveTo(cx + R * 0.14, cy - R * 0.95);
         ctx.quadraticCurveTo(cx + R * 0.04, cy, cx + R * 0.22, cy + R * 0.95);
         ctx.stroke();
         ctx.restore();
 
-        // bottom glowing 3D scan ring with slight RGB halo
+        // bottom glowing 3D scan ring
         const ey = cy + R * 0.72, erx = R * 0.56, ery = R * 0.16;
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        ctx.lineWidth = 2.2;
-        ctx.strokeStyle = "rgba(0, 220, 180, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(0, 220, 180, 0.32)";
         ctx.beginPath(); ctx.ellipse(cx - 2, ey + 1, erx, ery, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = "rgba(255, 92, 42, 0.75)";
+        ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.75)`;
         ctx.beginPath(); ctx.ellipse(cx, ey, erx, ery, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
 
         ctx.restore();
 
-        // crisp gradient lens rim
+        // crisp gradient lens rim (uses admin trailColor)
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.scale(sx, syScale);
+        ctx.rotate(-angle);
+        ctx.translate(-cx, -cy);
         const rim = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
         rim.addColorStop(0, "rgba(255, 255, 255, 0.45)");
-        rim.addColorStop(0.5, "rgba(255, 107, 44, 0.85)");
-        rim.addColorStop(1, "rgba(255, 61, 127, 0.9)");
+        rim.addColorStop(0.55, `rgba(${ar},${ag},${ab},0.85)`);
+        rim.addColorStop(1, `rgba(${ar},${ag},${ab},0.95)`);
         ctx.strokeStyle = rim;
         ctx.globalAlpha = showLens;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(cx, cy, R, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
         ctx.globalAlpha = 1;
       }
     };
@@ -408,9 +504,28 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
         st.tx = 0.55 + 0.28 * Math.cos(phase * 2.4 + st.t * 0.35);
         st.ty = 0.5 + 0.34 * Math.sin(phase * 3.2 + st.t * 0.45);
       }
+      const prevPx = st.px, prevPy = st.py;
       st.px += (st.tx - st.px) * 0.1; st.py += (st.ty - st.py) * 0.1;
+      const nvx = (st.px - prevPx) * W, nvy = (st.py - prevPy) * H;
+      st.vx += (nvx - st.vx) * 0.22; st.vy += (nvy - st.vy) * 0.22;
       st.e += (st.te - st.e) * 0.14; st.te *= 0.93;
-      // Show lens when hovering the statue, during scroll/touch, or gently drifting when idle
+      // Add smooth trail point when moving
+      const moveSpd = Math.hypot(nvx, nvy);
+      if (moveSpd > 1.2 && W > 0 && H > 0) {
+        trail.push({ x: st.px * W, y: st.py * H, life: 1, vx: st.vx, vy: st.vy });
+        if (trail.length > 26) trail.shift();
+      }
+      for (let i = trail.length - 1; i >= 0; i--) {
+        trail[i].life -= dt * 1.45;
+        if (trail[i].life <= 0) trail.splice(i, 1);
+      }
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        rp.r += dt * (420 + 180 * I);
+        rp.life = Math.max(0, 1 - rp.r / rp.maxR);
+        if (rp.life <= 0) ripples.splice(i, 1);
+      }
+      // Show lens when hovering the hero, during scroll/touch, or gently drifting when idle
       st.tLens = st.inside || coarse || sinceMove > 1800 || st.e > 0.05 ? 1 : 0;
       st.lens += (st.tLens - st.lens) * 0.14;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -453,6 +568,16 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       rel(t.clientX, t.clientY);
       st.te = Math.min(1, st.te + Math.hypot(t.clientX - lx, t.clientY - ly) * 0.02); lx = t.clientX; ly = t.clientY;
     };
+    const onPointerDown = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest("a, button, input, select, textarea, header")) return;
+      const r = canvas.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      if (x >= 0 && x <= r.width && y >= 0 && y <= r.height) {
+        ripples.push({ x, y, r: 24, maxR: Math.max(W, H) * 0.58, life: 1 });
+        if (ripples.length > 5) ripples.shift();
+        st.te = 1;
+      }
+    };
     const onScroll = () => {
       const y = window.scrollY; const d = Math.abs(y - st.lastY);
       st.te = Math.min(1, st.te + d * 0.02); st.lastY = y; st.sy = y;
@@ -461,6 +586,7 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
     const ro = new ResizeObserver(resize); ro.observe(host);
     const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting; }, { threshold: 0 }); io.observe(host);
     window.addEventListener("pointermove", onPointer, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("touchmove", onTouch, { passive: true });
     window.addEventListener("touchstart", onTouch, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -475,7 +601,8 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
 
     return () => {
       alive = false; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
-      window.removeEventListener("pointermove", onPointer); window.removeEventListener("touchmove", onTouch);
+      window.removeEventListener("pointermove", onPointer); window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("touchstart", onTouch); window.removeEventListener("scroll", onScroll);
     };
   }, [src, effect, intensity, accent]);
