@@ -370,32 +370,6 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
 
         ctx.drawImage(lensCanvas, cx - R, cy - R, R * 2, R * 2);
 
-        // Curved horizontal equatorial scanner line (like 3D sphere wireframe in reference)
-        ctx.strokeStyle = `rgba(${ar},${ag},${ab},${0.78 * showLens})`;
-        ctx.lineWidth = 1.35;
-        ctx.beginPath();
-        ctx.moveTo(cx - R, cy - R * 0.04);
-        ctx.quadraticCurveTo(cx, cy + R * 0.05, cx + R, cy - R * 0.04);
-        ctx.stroke();
-
-        // Curved sweeping meridian arc (top to left equator, matching reference)
-        ctx.beginPath();
-        ctx.moveTo(cx - R * 0.14, cy - R);
-        ctx.quadraticCurveTo(cx - R * 0.06, cy - R * 0.16, cx - R, cy - R * 0.04);
-        ctx.stroke();
-
-        // Glowing bottom polar ring with subtle chromatic halo
-        const ey = cy + R * 0.84, erx = R * 0.34, ery = R * 0.11;
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
-        ctx.lineWidth = 2.6;
-        ctx.strokeStyle = `rgba(${ar},${ag},${ab},${0.32 * showLens})`;
-        ctx.beginPath(); ctx.ellipse(cx, ey, erx + 1.5, ery + 1, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.lineWidth = 1.6;
-        ctx.strokeStyle = `rgba(${ar},${ag},${ab},${0.85 * showLens})`;
-        ctx.beginPath(); ctx.ellipse(cx, ey, erx, ery, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-
         ctx.restore();
 
         // Crisp gradient lens rim
