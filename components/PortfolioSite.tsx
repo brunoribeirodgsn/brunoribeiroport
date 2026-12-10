@@ -154,8 +154,8 @@ export function PortfolioSite({ content }: { content: PortfolioContent }) {
         </h1>
         <p className="hero-sub">{heroSub}</p>
         <div className="hx-actions">
-          <Link href={primaryToProjects ? "/#trabalhos" : "/#contato"} className="btn-grad" data-magnetic><span>{heroPrimary}</span><i><ArrowUpRight size={14} /></i></Link>
-          <Link href={primaryToProjects ? "/#contato" : "/#trabalhos"} className="btn-white" data-magnetic><span>{heroSecondary}</span><i><ArrowUpRight size={14} /></i></Link>
+          <Link href={primaryToProjects ? "/#trabalhos" : "/#contato"} className="btn-grad"><span>{heroPrimary}</span><i><ArrowUpRight size={14} /></i></Link>
+          <Link href={primaryToProjects ? "/#contato" : "/#trabalhos"} className="btn-white"><span>{heroSecondary}</span><i><ArrowUpRight size={14} /></i></Link>
         </div>
       </div>
       {reelOk
