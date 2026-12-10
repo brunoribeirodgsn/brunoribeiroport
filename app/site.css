@@ -28,8 +28,9 @@ html.has-cursor .site, html.has-cursor .site a, html.has-cursor .site button { c
 .cursor.big span { opacity: 1; }
 
 /* header */
-.hdr { position: fixed; inset: 0 0 auto; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 24px var(--pad); color: #efece6; background: linear-gradient(rgba(11,11,10,.72), transparent); backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); transition: transform .5s cubic-bezier(.2,.8,.2,1), background .4s ease, backdrop-filter .4s ease, -webkit-backdrop-filter .4s ease; }
-.hdr:hover { background: rgba(11,11,10,.56); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.hdr { position: fixed; inset: 0 0 auto; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 24px var(--pad); color: #efece6; background: transparent; isolation: isolate; transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+.hdr::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(11,11,10,.34); backdrop-filter: blur(28px) saturate(140%); -webkit-backdrop-filter: blur(28px) saturate(140%); opacity: 0; transition: opacity .35s ease; pointer-events: none; }
+.hdr:hover::before, .hdr:focus-within::before { opacity: 1; }
 .hdr.hide { transform: translateY(-110%); }
 .logo { font-weight: 700; font-size: 25px; letter-spacing: -.04em; display: inline-flex; align-items: flex-start; gap: 1px; }
 .logo i { font-style: normal; color: var(--ac); }
