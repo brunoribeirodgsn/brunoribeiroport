@@ -669,6 +669,12 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       }
     };
 
+    const onReveal = () => {
+      introT0 = (performance.now() - t0) / 1000;
+      lens.s = 0;
+      lens.sv = 0;
+    };
+
     const ro = new ResizeObserver(build);
     ro.observe(host);
     const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting; }, { threshold: 0 });
@@ -678,6 +684,7 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
     document.addEventListener("mouseleave", onPointerLeave);
     window.addEventListener("touchmove", onTouchMove, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("preloader:reveal", onReveal);
 
     const image = new Image();
     image.crossOrigin = "anonymous";
@@ -706,6 +713,7 @@ export function HeroFx({ src, effect = "screen", intensity = 1, accent = "#ff6b2
       document.removeEventListener("mouseleave", onPointerLeave);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("preloader:reveal", onReveal);
     };
   }, [src, effect, intensity, accent]);
 

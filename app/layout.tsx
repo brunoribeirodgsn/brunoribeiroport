@@ -3,6 +3,7 @@ import { Inter_Tight, Instrument_Serif, JetBrains_Mono } from "next/font/google"
 import "./globals.css";
 import "./site.css";
 import { LangProvider, SiteEffects } from "../components/Chrome";
+import { SitePreloader } from "../components/SitePreloader";
 
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--f-sans", display: "swap" });
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--f-serif", display: "swap" });
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="pt-BR" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
       <body className="antialiased">
         <LangProvider>
+          <SitePreloader />
           {children}
           <SiteEffects />
         </LangProvider>
