@@ -150,7 +150,7 @@ export function SitePreloader({ config, accent, preview = false, replayKey = 0 }
             </div>
             <div
               className="pre-logo pre-logo-fill"
-              style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }}
+              style={{ clipPath: `inset(-30% ${100 - pct}% -30% -30%)` }}
             >
               {cfg.logoText}<i>{cfg.logoSuffix}</i>
             </div>

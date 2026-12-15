@@ -394,7 +394,6 @@ main.site:not(.admin-shell) em { font-family: var(--f-serif), Georgia, serif; }
 .pre-logo-ghost i { color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--ac, #ff6b2c) 35%, transparent); }
 .pre-logo-fill {
   position: absolute; inset: 0; color: #f6f4ef;
-  text-shadow: 0 0 40px color-mix(in srgb, var(--ac, #ff6b2c) 18%, transparent);
 }
 .pre-hold .pre-logo-fill i {
   text-shadow: 0 0 36px var(--ac, #ff6b2c), 0 0 70px var(--ac, #ff6b2c);
