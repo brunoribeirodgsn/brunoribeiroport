@@ -4,6 +4,7 @@ import { portfolioState } from "../db/schema";
 export type Service = { id: string; title: string; description: string; icon: string };
 export type Project = {
   id: string; title: string; category: string; categories: string[]; year: string;
+  client?: string; role?: string;
   description: string; content: string; image: string; gallery: string[]; videos: string[];
   color: string; featured: boolean; url: string;
 };
