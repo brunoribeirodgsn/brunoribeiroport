@@ -4,6 +4,7 @@ import "./globals.css";
 import "./site.css";
 import { LangProvider, SiteEffects } from "../components/Chrome";
 import { SitePreloader } from "../components/SitePreloader";
+import { getPortfolioContent } from "../lib/content";
 
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--f-sans", display: "swap" });
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--f-serif", display: "swap" });
@@ -24,12 +25,14 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#0b0b0a" };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const content = await getPortfolioContent();
+  const siteAccent = content.hero.trailColor || content.brand.accent || "#ff6b2c";
   return (
-    <html lang="pt-BR" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
+    <html lang="pt-BR" className={`${sans.variable} ${serif.variable} ${mono.variable}`} style={{ "--ac": siteAccent } as React.CSSProperties}>
       <body className="antialiased">
         <LangProvider>
-          <SitePreloader />
+          <SitePreloader config={content.preloader} accent={siteAccent} />
           {children}
           <SiteEffects />
         </LangProvider>

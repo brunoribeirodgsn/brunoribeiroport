@@ -4,21 +4,23 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDown, ArrowUp, BarChart3, BriefcaseBusiness, Check, ChevronRight,
-  CircleUserRound, Eye, FolderOpen, Gauge, LayoutDashboard,
-  ImagePlus, LoaderCircle, Mail, Menu, MessageSquareText, MonitorPlay, Plus,
+  CircleUserRound, Clapperboard, Eye, FolderOpen, Gauge, LayoutDashboard,
+  ImagePlus, LoaderCircle, Mail, Menu, MessageSquareText, MonitorPlay, Play, Plus,
   Save, Settings, Sparkles, Star, Trash2, Type, UploadCloud, UsersRound, Wrench, X,
 } from "lucide-react";
 import type { ChatGPTUser } from "../app/chatgpt-auth";
 import type { PortfolioContent, Project, Testimonial } from "../lib/content";
 import { ToolLogo, toolCatalog } from "./ToolLogo";
 import { HeroFx, heroEffects } from "./HeroFx";
+import { SitePreloader } from "./SitePreloader";
 import { fontOptions, typographyVariables } from "../lib/typography";
 
-type Tab = "dashboard" | "hero" | "services" | "projects" | "tools" | "clients" | "testimonials" | "contact" | "typography" | "messages" | "settings";
+type Tab = "dashboard" | "hero" | "preloader" | "services" | "projects" | "tools" | "clients" | "testimonials" | "contact" | "typography" | "messages" | "settings";
 type Message = { id: number; name: string; email: string; service: string; message: string; status: string; createdAt: string };
 
 const nav: { id: Tab; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard }, { id: "hero", label: "Hero", icon: Sparkles },
+  { id: "preloader", label: "Loading", icon: Clapperboard },
   { id: "services", label: "Serviços", icon: Wrench }, { id: "projects", label: "Projetos", icon: FolderOpen },
   { id: "tools", label: "Ferramentas", icon: BriefcaseBusiness }, { id: "clients", label: "Clientes", icon: UsersRound },
   { id: "testimonials", label: "Depoimentos", icon: Star }, { id: "contact", label: "Contato", icon: Mail },
@@ -76,6 +78,11 @@ function Empty({ icon: Icon, title, text }: { icon: React.ComponentType<{ size?:
 
 export function AdminPanel({ initialContent, user, stats }: { initialContent: PortfolioContent; user: ChatGPTUser; stats: { views: number; messages: number; newMessages: number } }) {
   const [content, setContent] = useState(initialContent); const [tab, setTab] = useState<Tab>("dashboard");
+  const [replayKey, setReplayKey] = useState(0);
+  const siteAccent = content.hero.trailColor || content.brand.accent || "#ff6b2c";
+  useEffect(() => {
+    document.documentElement.style.setProperty("--ac", siteAccent);
+  }, [siteAccent]);
   const [saving, setSaving] = useState(false); const [saved, setSaved] = useState(false); const [dirty, setDirty] = useState(false);
   const [sidebar, setSidebar] = useState(false); const [messages, setMessages] = useState<Message[]>([]); const [loadingMessages, setLoadingMessages] = useState(false);
   const mutate = (fn: (prev: PortfolioContent) => PortfolioContent) => { setContent(fn); setDirty(true); setSaved(false); };
@@ -140,7 +147,82 @@ export function AdminPanel({ initialContent, user, stats }: { initialContent: Po
 
   const messagesPanel = <><PanelTitle eyebrow="LEADS" title={`Mensagens ${newCount ? `(${newCount} novas)` : ""}`} description="Pedidos de orçamento e contatos recebidos diretamente pelo formulário do site." />{loadingMessages ? <Empty icon={LoaderCircle} title="Carregando mensagens" text="Só um instante..." /> : messages.length ? <div className="message-list">{messages.map((m) => <article className={`admin-card message-row ${m.status}`} key={m.id}><span className="message-avatar">{m.name.split(" ").map((x) => x[0]).join("").slice(0, 2).toUpperCase()}</span><div className="message-from"><strong>{m.name}</strong><a href={`mailto:${m.email}`}>{m.email}</a></div><div className="message-copy"><small>{m.service || "Contato geral"}</small><p>{m.message}</p></div><div className="message-actions"><time>{new Date(m.createdAt).toLocaleDateString("pt-BR")}</time><button onClick={() => markMessage(m)}>{m.status === "new" ? "Marcar como lida" : "Marcar como nova"}</button></div></article>)}</div> : <Empty icon={Mail} title="Nenhuma mensagem ainda" text="Os contatos enviados pelo site aparecerão aqui." />}</>;
 
-  const settings = <><PanelTitle eyebrow="IDENTIDADE E NAVEGAÇÃO" title="Configurações gerais" description="Ajuste sua marca, cor principal, redes sociais, menu e organização das seções." /><div className="settings-grid"><section className="admin-card editor-card"><div className="admin-card-head"><h2>IDENTIDADE</h2></div><Field label="NOME DA MARCA" value={content.brand.name} onChange={(v) => mutate((p) => ({ ...p, brand: { ...p.brand, name: v } }))} /><Field label="SUFIXO" value={content.brand.suffix} onChange={(v) => mutate((p) => ({ ...p, brand: { ...p.brand, suffix: v } }))} /><Field label="INSTAGRAM" value={content.brand.instagram} onChange={(v) => mutate((p) => ({ ...p, brand: { ...p.brand, instagram: v } }))} /><label className="admin-field color-field"><span>COR PRINCIPAL</span><div><input type="color" value={content.brand.accent} onChange={(e) => mutate((p) => ({ ...p, brand: { ...p.brand, accent: e.target.value } }))} /><input value={content.brand.accent} onChange={(e) => mutate((p) => ({ ...p, brand: { ...p.brand, accent: e.target.value } }))} /></div></label></section><section className="admin-card editor-card"><div className="admin-card-head"><h2>NAVEGAÇÃO</h2></div>{content.navigation.map((item, i) => <div className="field-row" key={i}><Field label="RÓTULO" value={item.label} onChange={(v) => mutate((p) => ({ ...p, navigation: p.navigation.map((x, n) => n === i ? { ...x, label: v } : x) }))} /><Field label="DESTINO" value={item.href} onChange={(v) => mutate((p) => ({ ...p, navigation: p.navigation.map((x, n) => n === i ? { ...x, href: v } : x) }))} /></div>)}</section></div><section className="admin-card section-order full-order"><div className="admin-card-head"><h2>ORDEM E VISIBILIDADE DAS SEÇÕES</h2></div>{content.sectionOrder.map((id, i) => <div className="order-row" key={id}><span className="drag-index">{String(i + 1).padStart(2, "0")}</span><strong>{({ tools: "Ferramentas", clients: "Clientes", services: "Serviços", projects: "Projetos", testimonials: "Depoimentos", contact: "Contato" } as Record<string, string>)[id]}</strong><button onClick={() => moveSection(i, -1)}><ArrowUp size={14} /></button><button onClick={() => moveSection(i, 1)}><ArrowDown size={14} /></button><button className={content.hiddenSections.includes(id) ? "off" : "on"} onClick={() => toggleSection(id)}>{content.hiddenSections.includes(id) ? "Oculta" : "Visível"}</button></div>)}</section></>;
+  const preloaderPanel = <>
+    <PanelTitle
+      eyebrow="ENTRADA CINEMATOGRÁFICA"
+      title="Tela de Loading"
+      description="Configure o tempo, os textos, o timecode e as cortinas do loading exibido ao entrar ou atualizar o site."
+      action={<button className="admin-primary-button" onClick={() => setReplayKey((k) => k + 1)}><Play size={15} /> Reproduzir preview</button>}
+    />
+    <section className="admin-card editor-card">
+      <div className="preloader-admin-grid">
+        <div className="field-stack">
+          <div className="preloader-toggle-row">
+            <label className="featured-check">
+              <input
+                type="checkbox"
+                checked={content.preloader.enabled !== false}
+                onChange={(e) => mutate((p) => ({ ...p, preloader: { ...p.preloader, enabled: e.target.checked } }))}
+              />
+              Ativar loading ao entrar e atualizar o site
+            </label>
+          </div>
+          <label className="admin-range">
+            <span>
+              <b>Tempo de loading</b>
+              <output>{(content.preloader.duration / 1000).toFixed(2)}s</output>
+            </span>
+            <input
+              type="range"
+              min={600}
+              max={5000}
+              step={50}
+              value={content.preloader.duration}
+              onChange={(e) => mutate((p) => ({ ...p, preloader: { ...p.preloader, duration: Number(e.target.value) } }))}
+            />
+          </label>
+          <label className="admin-field">
+            <span>CORTINAS NA SAÍDA</span>
+            <select
+              value={String(content.preloader.shutters || 5)}
+              onChange={(e) => mutate((p) => ({ ...p, preloader: { ...p.preloader, shutters: Number(e.target.value) } }))}
+            >
+              <option value="3">3 cortinas largas</option>
+              <option value="5">5 cortinas (padrão cinema)</option>
+              <option value="7">7 cortinas finas</option>
+            </select>
+          </label>
+          <div className="field-row">
+            <Field label="LOGO PRINCIPAL" value={content.preloader.logoText} onChange={(v) => mutate((p) => ({ ...p, preloader: { ...p.preloader, logoText: v } }))} />
+            <Field label="SUFIXO (COR DESTAQUE)" value={content.preloader.logoSuffix} onChange={(v) => mutate((p) => ({ ...p, preloader: { ...p.preloader, logoSuffix: v } }))} />
+          </div>
+          <Field label="SUBTÍTULO (ITÁLICO)" value={content.preloader.subtitle} onChange={(v) => mutate((p) => ({ ...p, preloader: { ...p.preloader, subtitle: v } }))} />
+          <Field
+            label="PALAVRAS ANIMADAS (SEPARE POR VÍRGULA)"
+            value={(content.preloader.words || []).join(", ")}
+            onChange={(v) => mutate((p) => ({ ...p, preloader: { ...p.preloader, words: v.split(",").map((w) => w.trim()).filter(Boolean) } }))}
+          />
+          <Field label="TEXTO DO TOPO ESQUERDO" value={content.preloader.topLabel} onChange={(v) => mutate((p) => ({ ...p, preloader: { ...p.preloader, topLabel: v } }))} />
+          <div className="field-row">
+            <Field label="STATUS CARREGANDO" value={content.preloader.statusLoading} onChange={(v) => mutate((p) => ({ ...p, preloader: { ...p.preloader, statusLoading: v } }))} />
+            <Field label="STATUS PRONTO" value={content.preloader.statusReady} onChange={(v) => mutate((p) => ({ ...p, preloader: { ...p.preloader, statusReady: v } }))} />
+          </div>
+          <div className="field-row">
+            <Field label="RODAPÉ ESQUERDO" value={content.preloader.specLeft} onChange={(v) => mutate((p) => ({ ...p, preloader: { ...p.preloader, specLeft: v } }))} />
+            <Field label="RODAPÉ DIREITO" value={content.preloader.specRight} onChange={(v) => mutate((p) => ({ ...p, preloader: { ...p.preloader, specRight: v } }))} />
+          </div>
+        </div>
+        <div className="preloader-preview-col">
+          <div className="preloader-preview-box">
+            <SitePreloader config={content.preloader} accent={siteAccent} preview replayKey={replayKey} />
+          </div>
+          <small className="field-help">A cor do loading acompanha automaticamente a cor principal do site ({siteAccent}). Clique em &ldquo;Reproduzir preview&rdquo; para testar o tempo e as cortinas.</small>
+        </div>
+      </div>
+    </section>
+  </>;
+
+  const settings = <><PanelTitle eyebrow="IDENTIDADE E NAVEGAÇÃO" title="Configurações gerais" description="Ajuste sua marca, cor principal, redes sociais, menu e organização das seções." /><div className="settings-grid"><section className="admin-card editor-card"><div className="admin-card-head"><h2>IDENTIDADE</h2></div><Field label="NOME DA MARCA" value={content.brand.name} onChange={(v) => mutate((p) => ({ ...p, brand: { ...p.brand, name: v } }))} /><Field label="SUFIXO" value={content.brand.suffix} onChange={(v) => mutate((p) => ({ ...p, brand: { ...p.brand, suffix: v } }))} /><Field label="INSTAGRAM" value={content.brand.instagram} onChange={(v) => mutate((p) => ({ ...p, brand: { ...p.brand, instagram: v } }))} /><label className="admin-field color-field"><span>COR PRINCIPAL DO SITE &amp; ADMIN</span><div><input type="color" value={siteAccent} onChange={(e) => mutate((p) => ({ ...p, brand: { ...p.brand, accent: e.target.value }, hero: { ...p.hero, trailColor: e.target.value } }))} /><input value={siteAccent} onChange={(e) => mutate((p) => ({ ...p, brand: { ...p.brand, accent: e.target.value }, hero: { ...p.hero, trailColor: e.target.value } }))} /></div></label></section><section className="admin-card editor-card"><div className="admin-card-head"><h2>NAVEGAÇÃO</h2></div>{content.navigation.map((item, i) => <div className="field-row" key={i}><Field label="RÓTULO" value={item.label} onChange={(v) => mutate((p) => ({ ...p, navigation: p.navigation.map((x, n) => n === i ? { ...x, label: v } : x) }))} /><Field label="DESTINO" value={item.href} onChange={(v) => mutate((p) => ({ ...p, navigation: p.navigation.map((x, n) => n === i ? { ...x, href: v } : x) }))} /></div>)}</section></div><section className="admin-card section-order full-order"><div className="admin-card-head"><h2>ORDEM E VISIBILIDADE DAS SEÇÕES</h2></div>{content.sectionOrder.map((id, i) => <div className="order-row" key={id}><span className="drag-index">{String(i + 1).padStart(2, "0")}</span><strong>{({ tools: "Ferramentas", clients: "Clientes", services: "Serviços", projects: "Projetos", testimonials: "Depoimentos", contact: "Contato" } as Record<string, string>)[id]}</strong><button onClick={() => moveSection(i, -1)}><ArrowUp size={14} /></button><button onClick={() => moveSection(i, 1)}><ArrowDown size={14} /></button><button className={content.hiddenSections.includes(id) ? "off" : "on"} onClick={() => toggleSection(id)}>{content.hiddenSections.includes(id) ? "Oculta" : "Visível"}</button></div>)}</section></>;
 
   const sectionCopy = <>
     <section className="admin-card editor-card copy-settings"><div className="admin-card-head"><h2>TEXTOS GERAIS</h2></div><div className="field-row"><Field label="BOTÃO DO CABEÇALHO" value={content.brand.headerCta} onChange={(v) => mutate((p) => ({ ...p, brand: { ...p.brand, headerCta: v } }))} /><Field label="RODAPÉ" value={content.brand.footer} onChange={(v) => mutate((p) => ({ ...p, brand: { ...p.brand, footer: v } }))} /></div></section>
@@ -148,8 +230,8 @@ export function AdminPanel({ initialContent, user, stats }: { initialContent: Po
     <section className="admin-card editor-card copy-settings"><div className="admin-card-head"><h2>PÁGINA DE PROJETOS</h2></div><div className="three-fields"><Field label="SOBRELINHA" value={content.projectsPage.eyebrow} onChange={(v) => mutate((p) => ({ ...p, projectsPage: { ...p.projectsPage, eyebrow: v } }))} /><Field label="TÍTULO" value={content.projectsPage.title} onChange={(v) => mutate((p) => ({ ...p, projectsPage: { ...p.projectsPage, title: v } }))} /><Field label="DESTAQUE" value={content.projectsPage.accentTitle} onChange={(v) => mutate((p) => ({ ...p, projectsPage: { ...p.projectsPage, accentTitle: v } }))} /></div><Field label="DESCRIÇÃO" textarea value={content.projectsPage.description} onChange={(v) => mutate((p) => ({ ...p, projectsPage: { ...p.projectsPage, description: v } }))} /><div className="field-row"><Field label="CTA — SOBRELINHA" value={content.projectsPage.ctaEyebrow} onChange={(v) => mutate((p) => ({ ...p, projectsPage: { ...p.projectsPage, ctaEyebrow: v } }))} /><Field label="CTA — TÍTULO" value={content.projectsPage.ctaTitle} onChange={(v) => mutate((p) => ({ ...p, projectsPage: { ...p.projectsPage, ctaTitle: v } }))} /></div><div className="field-row"><Field label="CTA — DESTAQUE" value={content.projectsPage.ctaAccent} onChange={(v) => mutate((p) => ({ ...p, projectsPage: { ...p.projectsPage, ctaAccent: v } }))} /><Field label="CTA — DESCRIÇÃO" value={content.projectsPage.ctaDescription} onChange={(v) => mutate((p) => ({ ...p, projectsPage: { ...p.projectsPage, ctaDescription: v } }))} /></div></section>
   </>;
 
-  const panels: Record<Tab, React.ReactNode> = { dashboard, hero, services, projects, tools: toolsPanel, clients: clientsPanel, testimonials, contact, typography, messages: messagesPanel, settings: <>{settings}{sectionCopy}</> };
-  return <main className="admin-shell" style={{ "--accent": content.brand.accent } as React.CSSProperties}>
+  const panels: Record<Tab, React.ReactNode> = { dashboard, hero, preloader: preloaderPanel, services, projects, tools: toolsPanel, clients: clientsPanel, testimonials, contact, typography, messages: messagesPanel, settings: <>{settings}{sectionCopy}</> };
+  return <main className="admin-shell" style={{ "--accent": siteAccent, "--ac": siteAccent } as React.CSSProperties}>
     <aside className={sidebar ? "open" : ""}><div className="admin-brand"><strong>{content.brand.name}<em>{content.brand.suffix}</em></strong><span>PAINEL ADMIN</span></div><nav>{nav.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""} onClick={() => selectTab(id)}><Icon size={18} />{label}{id === "messages" && newCount > 0 && <b>{newCount}</b>}</button>)}</nav><div className="admin-side-bottom"><Link href="/" target="_blank"><Eye size={17} /><span><strong>Visualizar site</strong><small>Abrir em nova aba</small></span></Link><div><CircleUserRound size={28} /><span><strong>{user.displayName}</strong><small>Administrador</small></span></div></div></aside>
     {sidebar && <button className="admin-overlay" onClick={() => setSidebar(false)} aria-label="Fechar menu" />}
     <div className="admin-main"><header><button className="admin-mobile-menu" onClick={() => setSidebar(!sidebar)}>{sidebar ? <X /> : <Menu />}</button><div className="admin-search"><Gauge size={16} /><span>{nav.find((item) => item.id === tab)?.label}</span></div><div className="admin-user"><span>{user.displayName}<small>Online</small></span><CircleUserRound size={30} /></div></header><div className="admin-content">{panels[tab]}</div></div>

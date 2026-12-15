@@ -2,39 +2,66 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import type { PreloaderConfig } from "../lib/content";
 
-const WORDS = ["MOTION DESIGN", "3D & DIRECTION", "BRANDING", "WEB EXPERIENCE", "2027"];
+const FALLBACK: PreloaderConfig = {
+  enabled: true,
+  duration: 1750,
+  logoText: "BRUNO",
+  logoSuffix: ".",
+  topLabel: "BRUNO RIBEIRO® — STUDIO",
+  statusLoading: "RENDERING SEQUENCE",
+  statusReady: "SEQUENCE READY",
+  subtitle: "Motion & Web Design — Crafted for Impact",
+  words: ["MOTION DESIGN", "3D & DIRECTION", "BRANDING", "WEB EXPERIENCE", "2027"],
+  specLeft: "24 FPS · WEBGL2",
+  specRight: "PORTFOLIO 2027",
+  shutters: 5,
+};
 
 function easeTimeline(t: number) {
-  // Choreographed motion curve: snappy burst -> tension hold -> rocket to 100
   if (t < 0.35) return 0.42 * (1 - Math.pow(1 - t / 0.35, 3));
   if (t < 0.55) return 0.42 + ((t - 0.35) / 0.2) * 0.14;
   const u = (t - 0.55) / 0.45;
   return 0.56 + 0.44 * (1 - Math.pow(1 - u, 3.2));
 }
 
-export function SitePreloader() {
+type Props = {
+  config?: PreloaderConfig;
+  accent?: string;
+  preview?: boolean;
+  replayKey?: number;
+};
+
+export function SitePreloader({ config, accent, preview = false, replayKey = 0 }: Props) {
   const pathname = usePathname();
-  const skip = pathname?.startsWith("/admin");
+  const cfg = { ...FALLBACK, ...config };
+  const skip = !preview && (pathname?.startsWith("/admin") || cfg.enabled === false);
 
   const [pct, setPct] = useState(0);
   const [frame, setFrame] = useState(0);
   const [phase, setPhase] = useState<"load" | "hold" | "exit" | "done">(skip ? "done" : "load");
+
+  const duration = Math.min(6000, Math.max(500, Number(cfg.duration) || 1750));
+  const shutterCount = Math.min(7, Math.max(3, Number(cfg.shutters) || 5));
 
   useEffect(() => {
     if (skip) {
       setPhase("done");
       return;
     }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!preview && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setPhase("done");
       return;
     }
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    setPct(0);
+    setFrame(0);
+    setPhase("load");
 
-    const duration = 1750;
+    const prevOverflow = !preview ? document.body.style.overflow : "";
+    if (!preview) document.body.style.overflow = "hidden";
+
     const start = performance.now();
     let raf = 0;
     let holdTimer = 0;
@@ -56,10 +83,12 @@ export function SitePreloader() {
         setPhase("hold");
         holdTimer = window.setTimeout(() => {
           setPhase("exit");
-          document.body.style.overflow = prevOverflow;
-          window.dispatchEvent(new Event("preloader:reveal"));
+          if (!preview) {
+            document.body.style.overflow = prevOverflow;
+            window.dispatchEvent(new Event("preloader:reveal"));
+          }
           doneTimer = window.setTimeout(() => {
-            setPhase("done");
+            setPhase(preview ? "hold" : "done");
           }, 880);
         }, 180);
       }
@@ -71,21 +100,29 @@ export function SitePreloader() {
       cancelAnimationFrame(raf);
       clearTimeout(holdTimer);
       clearTimeout(doneTimer);
-      document.body.style.overflow = prevOverflow;
+      if (!preview) document.body.style.overflow = prevOverflow;
     };
-  }, [skip]);
+  }, [skip, preview, duration, replayKey]);
 
   if (phase === "done" || skip) return null;
 
-  const wordIdx = Math.min(WORDS.length - 1, Math.floor((pct / 100) * WORDS.length));
+  const words = cfg.words?.length ? cfg.words : FALLBACK.words;
+  const wordIdx = Math.min(words.length - 1, Math.floor((pct / 100) * words.length));
   const secs = String(Math.floor(frame / 24)).padStart(2, "0");
   const frms = String(frame % 24).padStart(2, "0");
   const pctStr = String(pct).padStart(3, "0");
 
   return (
-    <div className={`pre pre-${phase}`} aria-hidden="true">
-      <div className="pre-shutters">
-        {[0, 1, 2, 3, 4].map((i) => (
+    <div
+      className={`pre pre-${phase} ${preview ? "pre-preview" : ""}`}
+      style={accent ? ({ "--ac": accent } as React.CSSProperties) : undefined}
+      aria-hidden="true"
+    >
+      <div
+        className="pre-shutters"
+        style={{ gridTemplateColumns: `repeat(${shutterCount}, 1fr)` }}
+      >
+        {Array.from({ length: shutterCount }).map((_, i) => (
           <div key={i} className="pre-shutter" style={{ transitionDelay: `${i * 55}ms` }} />
         ))}
       </div>
@@ -95,32 +132,32 @@ export function SitePreloader() {
         <div className="pre-glow" style={{ "--p": `${pct}%` } as React.CSSProperties} />
 
         <div className="pre-top">
-          <span>BRUNO RIBEIRO® — STUDIO</span>
+          <span>{cfg.topLabel}</span>
           <span className="pre-rec">
-            <i /> {pct < 100 ? "RENDERING SEQUENCE" : "SEQUENCE READY"}
+            <i /> {pct < 100 ? cfg.statusLoading : cfg.statusReady}
           </span>
           <span className="pre-tc">00:00:{secs}:{frms}</span>
         </div>
 
         <div className="pre-center">
           <div className="pre-tag" key={wordIdx}>
-            <span>//</span> {WORDS[wordIdx]}
+            <span>//</span> {words[wordIdx]}
           </div>
 
           <div className="pre-logo-wrap">
             <div className="pre-logo pre-logo-ghost">
-              BRUNO<i>.</i>
+              {cfg.logoText}<i>{cfg.logoSuffix}</i>
             </div>
             <div
               className="pre-logo pre-logo-fill"
               style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }}
             >
-              BRUNO<i>.</i>
+              {cfg.logoText}<i>{cfg.logoSuffix}</i>
             </div>
             <div className="pre-beam" style={{ left: `${pct}%` }} />
           </div>
 
-          <p className="pre-sub">Motion &amp; Web Design — Crafted for Impact</p>
+          {cfg.subtitle && <p className="pre-sub">{cfg.subtitle}</p>}
         </div>
 
         <div className="pre-bottom">
@@ -130,8 +167,8 @@ export function SitePreloader() {
               <span>%</span>
             </div>
             <div className="pre-specs">
-              <span>24 FPS · WEBGL2</span>
-              <span>PORTFOLIO 2027</span>
+              <span>{cfg.specLeft}</span>
+              <span>{cfg.specRight}</span>
             </div>
           </div>
 
